@@ -82,7 +82,7 @@ interface HeartbeatWebSocket extends WebSocket {
 // ─── In-memory state ──────────────────────────────────────────────────────────
 const sessions = new Map<string, Session>(); // socketId → session
 const rooms = new Map<RoomId, Set<string>>(); // roomId   → Set<socketId>
-// Message history now lives in SQLite (see db.ts) rather than in memory, so
+// Message history now lives in the configured database (see db.ts) rather than in memory, so
 // it survives a server restart. In-memory state above is connection state,
 // which inherently can't survive a restart regardless (a restart drops every
 // live WebSocket), so there's nothing to persist there.
@@ -248,7 +248,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
   send(ws, { type: "welcome", socketId, rooms: ROOMS, metrics: getMetrics() });
 
   // ── Message handler ─────────────────────────────────────────────────────────
-  ws.on("message", (raw: WebSocket.RawData) => {
+  ws.on("message", async (raw: WebSocket.RawData) => {
     let msg: ClientMessage;
     try {
       msg = JSON.parse(raw.toString());
@@ -302,7 +302,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           type: "joined",
           room,
           username,
-          history: db.getRecentMessages(room, MAX_HISTORY),
+          history: await db.getRecentMessages(room, MAX_HISTORY),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
@@ -368,8 +368,14 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         metrics.totalMessages++;
         session.msgCount++;
 
+        try {
+          await db.insertMessage(message);
+        } catch (err) {
+          console.error("[db] message persistence failed:", err);
+          send(ws, { type: "error", message: "Message could not be saved. Please try again." });
+          return;
+        }
         const delivered = broadcast(session.room, { type: "message", message });
-        db.insertMessage(message);
 
         // ACK back to sender
         send(ws, {
@@ -418,7 +424,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         send(ws, {
           type: "room_switched",
           room: newRoom,
-          history: db.getRecentMessages(newRoom, MAX_HISTORY),
+          history: await db.getRecentMessages(newRoom, MAX_HISTORY),
           users: getRoomUsers(newRoom),
         });
 
@@ -537,26 +543,37 @@ app.get("/api/health", (_req: Request, res: Response) =>
 
 app.get("/api/metrics", (_req: Request, res: Response) => res.json(getMetrics()));
 
-app.get("/api/rooms", (_req: Request, res: Response) =>
-  res.json(
-    ROOMS.map((r) => ({
-      id: r,
-      users: getRoomUsers(r).length,
-      messages: db.getRecentMessages(r, MAX_HISTORY).length,
-    }))
-  )
-);
+app.get("/api/rooms", async (_req: Request, res: Response) => {
+  try {
+    const summaries = await Promise.all(ROOMS.map(async (r) => ({
+      id: r, users: getRoomUsers(r).length,
+      messages: (await db.getRecentMessages(r, MAX_HISTORY)).length,
+    })));
+    res.json(summaries);
+  } catch (err) {
+    console.error("[rooms] database error:", err);
+    res.status(500).json({ error: "Could not load rooms" });
+  }
+});
 
-app.get("/api/rooms/:room/history", (req: Request, res: Response) => {
+app.get("/api/rooms/:room/history", async (req: Request, res: Response) => {
   const { room } = req.params;
   if (!isRoomId(room)) return res.status(404).json({ error: "Room not found" });
-  res.json(db.getRecentMessages(room, MAX_HISTORY));
+  try {
+    res.json(await db.getRecentMessages(room, MAX_HISTORY));
+  } catch (err) {
+    console.error("[history] database error:", err);
+    res.status(500).json({ error: "Could not load room history" });
+  }
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 4000;
-server.listen(PORT, () => {
+db.ready.then(() => server.listen(PORT, () => {
   console.log(`\n🚀  Server →  http://localhost:${PORT}`);
   console.log(`   WebSocket →  ws://localhost:${PORT}`);
   console.log(`   Rooms: ${ROOMS.join(", ")}\n`);
+})).catch((err) => {
+  console.error("[db] database initialization failed:", err);
+  process.exit(1);
 });
