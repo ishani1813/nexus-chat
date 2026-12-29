@@ -83,10 +83,10 @@ export default function App() {
     setCurrentRoom("general");setShowMetrics(false);setPhase("join");
   },[logout]);
 
-  const handleSend = useCallback((content:string)=>{
+  const handleSend = useCallback((content:string,replyToId?:string|null)=>{
     const clientMsgId=genClientId();
-    setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:myUserId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),deliveryStatus:"sending"}]);
-    sendMessage(content,clientMsgId);
+    setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:myUserId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),replyToId:replyToId??null,deliveryStatus:"sending"}]);
+    sendMessage(content,clientMsgId,replyToId);
   },[myUserId,myUsername,currentRoom,sendMessage]);
   const handleReaction = useCallback((messageId:string,emoji:string)=>sendReaction(messageId,emoji),[sendReaction]);
   const handleRoomSwitch = useCallback((room:RoomId)=>{if(room!==currentRoom)switchRoom(room);},[currentRoom,switchRoom]);
