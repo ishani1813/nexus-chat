@@ -221,3 +221,24 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .nc-reaction-picker button { min-width:25px; min-height:25px; padding:2px 4px; border-color:transparent; background:transparent; }
 .nc-reaction-picker:hover { opacity:1; }
 @media (hover:none) { .nc-reaction-picker { opacity:1; } }
+
+
+/* Message replies */
+.nc-reply-action {
+  display:inline-flex; margin-top:5px; padding:3px 7px;
+  border:0; border-radius:6px; background:transparent;
+  color:var(--muted); font-size:10px; cursor:pointer;
+}
+.nc-reply-action:hover { color:#d8caff; background:rgba(154,123,255,.1); }
+.nc-reply-reference { margin:0 0 5px; color:var(--muted); font-size:10px; }
+.nc-reply-preview {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin:0 0 8px; padding:9px 12px; border-left:3px solid var(--accent);
+  border-radius:7px; background:rgba(154,123,255,.09); color:var(--muted); font-size:11px;
+}
+.nc-reply-preview span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nc-reply-preview strong { color:#d8caff; }
+.nc-reply-preview button {
+  flex:0 0 auto; border:0; background:transparent; color:var(--muted);
+  font-size:18px; cursor:pointer;
+}
