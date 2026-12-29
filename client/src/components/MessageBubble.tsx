@@ -6,20 +6,32 @@ const DELIVERY_MAP:Record<DeliveryStatus,{icon:string;color:string}> = {
   sending:{icon:"◌",color:"#b9a5ff"},sent:{icon:"✓",color:"#b9a5ff"},
   delivered:{icon:"✓✓",color:"#55d6a2"},failed:{icon:"!",color:"#ff7185"}
 };
+const REACTION_CHOICES = ["👍","❤️","😂","🎉","😮","😢"];
 function DeliveryBadge({status}:{status?:DeliveryStatus}) {
   const value = status ? DELIVERY_MAP[status] : undefined;
   return value ? <span className="nc-delivery" style={{color:value.color}}>{value.icon}</span> : null;
 }
-interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;}
-export function MessageBubble({message,prevMessage,myId}:MessageBubbleProps) {
+interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;}
+export function MessageBubble({message,prevMessage,myId,onReaction}:MessageBubbleProps) {
   if(message.type==="system") return <div className="nc-system-message">{message.content}</div>;
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
+  const reactions = message.reactions || [];
+  const counts = REACTION_CHOICES.map(emoji=>({
+    emoji,
+    users:reactions.filter(reaction=>reaction.emoji===emoji),
+  })).filter(item=>item.users.length>0);
   return <div className={`nc-message ${isMine?"mine":""} ${grouped?"grouped":""}`}>
     <div className="nc-message-avatar">{!isMine&&!grouped&&<Avatar username={message.username} size={32}/>}</div>
     <div className="nc-message-body">
       {!grouped&&<div className="nc-message-meta"><span className="nc-message-author">{isMine?"You":message.username}</span><span className="nc-message-time">{formatTime(message.timestamp)}</span></div>}
       <div className="nc-message-bubble">{message.content}</div>
+      <div className="nc-reaction-row">
+        {counts.map(({emoji,users})=><button key={emoji} type="button" className={`nc-reaction-chip ${users.some(user=>user.userId===myId)?"active":""}`} title={users.map(user=>user.username).join(", ")} onClick={()=>onReaction(message.id,emoji)}>{emoji} <span>{users.length}</span></button>)}
+        <div className="nc-reaction-picker" aria-label="Add reaction">
+          {REACTION_CHOICES.map(emoji=><button key={emoji} type="button" title={`React with ${emoji}`} onClick={()=>onReaction(message.id,emoji)}>{emoji}</button>)}
+        </div>
+      </div>
       {isMine&&<DeliveryBadge status={message.deliveryStatus}/>}
     </div>
   </div>;
