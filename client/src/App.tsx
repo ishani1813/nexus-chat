@@ -15,6 +15,7 @@ export default function App() {
   const [showMetrics,setShowMetrics] = useState(false);
   const [mobileSidebar,setMobileSidebar] = useState(false);
   const [myUsername,setMyUsername] = useState<string|null>(null);
+  const [myUserId,setMyUserId] = useState<string|null>(null);
   const [currentRoom,setCurrentRoom] = useState<RoomId>("general");
   const [rooms] = useState<RoomId[]>(["general","engineering","random","design"]);
   const [messages,setMessages] = useState<ChatMessage[]>([]);
@@ -60,12 +61,12 @@ export default function App() {
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
   const {state:connState,socketId,rtt,sendMessage,join,switchRoom,sendTyping}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
-  const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);join(auth.token,room);},[join]);
+  const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
   const handleSend = useCallback((content:string)=>{
     const clientMsgId=genClientId();
-    setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:socketId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),deliveryStatus:"sending"}]);
+    setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:myUserId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),deliveryStatus:"sending"}]);
     sendMessage(content,clientMsgId);
-  },[socketId,myUsername,currentRoom,sendMessage]);
+  },[myUserId,myUsername,currentRoom,sendMessage]);
   const handleRoomSwitch = useCallback((room:RoomId)=>{if(room!==currentRoom)switchRoom(room);},[currentRoom,switchRoom]);
   const handleTyping = useCallback((isTyping:boolean)=>sendTyping(isTyping),[sendTyping]);
 
@@ -82,7 +83,7 @@ export default function App() {
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
     <main className="nc-main">
-      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:<ChatWindow messages={messages} myId={socketId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} connState={connState} onMenuOpen={()=>setMobileSidebar(true)}/>}
+      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} connState={connState} onMenuOpen={()=>setMobileSidebar(true)}/>}
     </main>
     <button className="nc-header-action" onClick={()=>setShowMetrics(v=>!v)} title={showMetrics?"Back to chat":"View performance dashboard"} aria-label={showMetrics?"Back to chat":"View performance dashboard"} style={{position:"fixed",right:25,bottom:25,zIndex:60,width:44,height:44,borderRadius:14,background:"linear-gradient(145deg,#a98dff,#7955f5)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",boxShadow:"0 8px 25px rgba(121,85,245,.32)"}}>
       {showMetrics?"✦":"⌁"}
