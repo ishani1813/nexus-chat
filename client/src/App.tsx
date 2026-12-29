@@ -92,11 +92,11 @@ export default function App() {
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout}/>
+      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
-        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout}/>
+        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId}/>
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
