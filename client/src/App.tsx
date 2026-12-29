@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { JoinScreen } from "./components/JoinScreen";
 import { Sidebar } from "./components/Sidebar";
@@ -6,6 +6,7 @@ import { ChatWindow } from "./components/ChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
 import type { ChatMessage, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import { loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 
 type Phase = "join" | "chat";
@@ -62,6 +63,16 @@ export default function App() {
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
   const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
+
+  // Restore the saved login after a page refresh.
+  useEffect(() => {
+    const saved = loadSession();
+    if (saved) {
+      setMyUsername(saved.user.username);
+      setMyUserId(saved.user.id);
+      join(saved.token, "general");
+    }
+  }, [join]);
   const handleSend = useCallback((content:string)=>{
     const clientMsgId=genClientId();
     setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:myUserId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),deliveryStatus:"sending"}]);
