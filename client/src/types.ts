@@ -17,6 +17,7 @@ export interface ChatMessage {
   type?: "system";
   isMine?: boolean;
   deliveryStatus?: DeliveryStatus;
+  reactions?: MessageReaction[];
 }
 
 export interface UserSummary {
