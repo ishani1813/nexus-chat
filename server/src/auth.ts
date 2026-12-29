@@ -41,17 +41,15 @@ export async function register(
   password: unknown
 ): Promise<{ user: AuthUser; token: string }> {
   const credentials = validateCredentials(username, password);
-  username = credentials.username;
-  password = credentials.password;
-  if (db.findUserByUsername(username))
+  if (db.findUserByUsername(credentials.username)) {
     throw new AuthError("Username already taken");
   }
 
   const id = uuidv4();
-  const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-  db.createUser({ id, username, passwordHash });
+  const passwordHash = await bcrypt.hash(credentials.password, SALT_ROUNDS);
+  db.createUser({ id, username: credentials.username, passwordHash });
 
-  const user: AuthUser = { id, username };
+  const user: AuthUser = { id, username: credentials.username };
   return { user, token: signToken(user) };
 }
 
@@ -61,11 +59,10 @@ export async function login(
   password: unknown
 ): Promise<{ user: AuthUser; token: string }> {
   const credentials = validateCredentials(username, password);
-  const { username: validUsername, password: validPassword } = credentials;
-  const row = db.findUserByUsername(validUsername);
+  const row = db.findUserByUsername(credentials.username);
   if (!row) throw new AuthError("Invalid username or password");
 
-  const valid = await bcrypt.compare(validPassword, row.password_hash);
+  const valid = await bcrypt.compare(credentials.password, row.password_hash);
   if (!valid) throw new AuthError("Invalid username or password");
 
   const user: AuthUser = { id: row.id, username: row.username };
