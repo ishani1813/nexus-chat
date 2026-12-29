@@ -5,7 +5,7 @@ import { Sidebar } from "./components/Sidebar";
 import { ChatWindow } from "./components/ChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
-import type { ChatMessage, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import type { ChatMessage, MessageReaction, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
 import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 
@@ -41,6 +41,9 @@ export default function App() {
         const incoming:ChatMessage={...msg.message,deliveryStatus:"delivered"};
         setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);break;
       }
+      case "reaction_update":
+        setMessages(prev=>prev.map(m=>m.id===msg.messageId?{...m,reactions:msg.reactions}:m));
+        break;
       case "message_ack":
         setMessages(prev=>prev.map(m=>m.clientMsgId===msg.clientMsgId?{...m,id:msg.serverId,deliveryStatus:msg.delivered>0?"delivered" as const:"sent" as const}:m));break;
       case "user_joined":
@@ -61,7 +64,7 @@ export default function App() {
   },[currentRoom]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
 
   // Restore the saved login after a page refresh.
@@ -85,6 +88,7 @@ export default function App() {
     setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:myUserId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),deliveryStatus:"sending"}]);
     sendMessage(content,clientMsgId);
   },[myUserId,myUsername,currentRoom,sendMessage]);
+  const handleReaction = useCallback((messageId:string,emoji:string)=>sendReaction(messageId,emoji),[sendReaction]);
   const handleRoomSwitch = useCallback((room:RoomId)=>{if(room!==currentRoom)switchRoom(room);},[currentRoom,switchRoom]);
   const handleTyping = useCallback((isTyping:boolean)=>sendTyping(isTyping),[sendTyping]);
 
@@ -101,7 +105,7 @@ export default function App() {
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
     <main className="nc-main">
-      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} connState={connState} onMenuOpen={()=>setMobileSidebar(true)}/>}
+      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)}/>}
     </main>
     <button className="nc-header-action" onClick={()=>setShowMetrics(v=>!v)} title={showMetrics?"Back to chat":"View performance dashboard"} aria-label={showMetrics?"Back to chat":"View performance dashboard"} style={{position:"fixed",right:25,bottom:25,zIndex:60,width:44,height:44,borderRadius:14,background:"linear-gradient(145deg,#a98dff,#7955f5)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",boxShadow:"0 8px 25px rgba(121,85,245,.32)"}}>
       {showMetrics?"✦":"⌁"}
