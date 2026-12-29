@@ -6,7 +6,7 @@ import { ChatWindow } from "./components/ChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
 import type { ChatMessage, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
-import { loadSession } from "./utils/api";
+import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 
 type Phase = "join" | "chat";
@@ -61,7 +61,7 @@ export default function App() {
   },[currentRoom]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
 
   // Restore the saved login after a page refresh.
@@ -73,6 +73,13 @@ export default function App() {
       join(saved.token, "general");
     }
   }, [join]);
+  const handleLogout = useCallback(() => {
+    clearSession();
+    logout();
+    setMyUsername(null);setMyUserId(null);setMessages([]);setUsers([]);setTypingUsers([]);
+    setCurrentRoom("general");setShowMetrics(false);setPhase("join");
+  },[logout]);
+
   const handleSend = useCallback((content:string)=>{
     const clientMsgId=genClientId();
     setMessages(prev=>[...prev,{id:clientMsgId,clientMsgId,isMine:true,userId:myUserId??"",username:myUsername??"",content,room:currentRoom,timestamp:new Date().toISOString(),deliveryStatus:"sending"}]);
@@ -85,11 +92,11 @@ export default function App() {
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt}/>
+      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
-        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)}/>
+        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout}/>
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
