@@ -10,11 +10,12 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
 }
 interface ChatWindowProps {
   messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[];
-  onSend:(content:string)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void;
+  onSend:(content:string,replyToId?:string|null)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void;
 }
 export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTyping,onReaction,connState,onMenuOpen}:ChatWindowProps) {
   const [input,setInput] = useState("");
   const [typing,setTyping] = useState(false);
+  const [replyTo,setReplyTo] = useState<ChatMessage|null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
@@ -32,11 +33,11 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
   },[typing,onTyping]);
   const handleSend = useCallback(()=>{
     if(!canSend)return;
-    onSend(input.trim());setInput("");
+    onSend(input.trim(),replyTo?.id??null);setInput("");setReplyTo(null);
     if(inputRef.current){inputRef.current.style.height="auto";inputRef.current.focus();}
     clearTimeout(typingTimer.current);
     if(typing){setTyping(false);onTyping(false);}
-  },[canSend,input,onSend,typing,onTyping]);
+  },[canSend,input,onSend,replyTo,typing,onTyping]);
 
   return <section className="nc-chat-panel">
     <header className="nc-chat-header">
@@ -57,12 +58,13 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
         <p>This is the beginning of #{currentRoom}. Start the conversation.</p>
       </div> : <>
         <div className="nc-date-divider"><span>Conversation</span></div>
-        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction}/>)}
+        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo}/>)}
       </>}
       <div ref={bottomRef}/>
     </div>
 
     <div className="nc-composer-wrap">
+      {replyTo&&<div className="nc-reply-preview"><span>Replying to <strong>{replyTo.username}</strong>: {replyTo.content.slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
       <TypingIndicator typingUsers={typingUsers}/>
       <div className="nc-composer">
         <textarea ref={inputRef} value={input} onChange={e=>handleInput(e.target.value)}
