@@ -60,7 +60,7 @@ export default function App() {
   },[currentRoom]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,socketId,rtt,sendMessage,join,switchRoom,sendTyping}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
   const handleSend = useCallback((content:string)=>{
     const clientMsgId=genClientId();
