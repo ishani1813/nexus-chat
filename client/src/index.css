@@ -202,3 +202,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .nc-auth-copy { font-size:12px; }
   .nc-auth-form-side { padding:20px 5px; }
 }
+
+
+/* Message reactions */
+.nc-reaction-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-height:0; }
+.nc-reaction-chip, .nc-reaction-picker button {
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  min-width:29px; min-height:25px; padding:3px 7px;
+  border:1px solid var(--border-strong); border-radius:99px;
+  background:rgba(255,255,255,.035); color:var(--text);
+  font-size:12px; cursor:pointer; transition:background .15s,border-color .15s,transform .15s;
+}
+.nc-reaction-chip span { color:var(--muted); font-size:10px; }
+.nc-reaction-chip:hover, .nc-reaction-picker button:hover { transform:translateY(-1px); background:var(--surface-hover); }
+.nc-reaction-chip.active { border-color:rgba(154,123,255,.55); background:rgba(154,123,255,.16); }
+.nc-reaction-chip.active span { color:#d8caff; }
+.nc-reaction-picker { display:inline-flex; align-items:center; gap:2px; opacity:.55; }
+.nc-reaction-picker button { min-width:25px; min-height:25px; padding:2px 4px; border-color:transparent; background:transparent; }
+.nc-reaction-picker:hover { opacity:1; }
+@media (hover:none) { .nc-reaction-picker { opacity:1; } }
