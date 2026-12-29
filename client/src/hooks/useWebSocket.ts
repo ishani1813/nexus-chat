@@ -17,12 +17,18 @@ interface PendingAck {
   ts: number;
 }
 
+interface ActiveSession {
+  token: string;
+  room: string;
+}
+
 export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const wsRef = useRef<WebSocket | null>(null);
   const retriesRef = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pingTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const pendingAcks = useRef(new Map<string, PendingAck>());
+  const activeSession = useRef<ActiveSession | null>(null);
   const onMessageRef = useRef(onMessage);
   const onMetricsRef = useRef(onMetrics);
 
@@ -43,7 +49,6 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
     pingTimer.current = setInterval(() => {
       if (ws.readyState !== WebSocket.OPEN) return;
       const t0 = Date.now();
-      ws.send(JSON.stringify({ type: "ping" }));
 
       const handler = (ev: MessageEvent) => {
         try {
@@ -53,10 +58,14 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
           onMetricsRef.current?.(msg.metrics);
           ws.removeEventListener("message", handler);
         } catch {
-          /* ignore */
+          /* ignore malformed frames */
         }
       };
+
       ws.addEventListener("message", handler);
+      ws.send(JSON.stringify({ type: "ping" }));
+      // Avoid accumulating a listener if a pong is lost.
+      setTimeout(() => ws.removeEventListener("message", handler), 5000);
     }, PING_INTERVAL_MS);
   }, []);
 
@@ -71,6 +80,17 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
       retriesRef.current = 0;
       setState("connected");
       startPing(ws);
+
+      // A new WebSocket has a new server-side session. Restore authentication
+      // and room membership before the user can resume sending messages.
+      const session = activeSession.current;
+      if (session && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          type: "join",
+          token: session.token,
+          room: session.room,
+        }));
+      }
     };
 
     ws.onmessage = (ev: MessageEvent) => {
@@ -81,29 +101,37 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
         return;
       }
 
-      // Welcome: capture socketId
       if (msg.type === "welcome") {
         setSocketId(msg.socketId);
         onMetricsRef.current?.(msg.metrics);
       }
 
-      // ACK: resolve pending promise
       if (msg.type === "message_ack") {
-        const p = pendingAcks.current.get(msg.clientMsgId ?? "");
-        if (p) {
-          setRtt(Date.now() - p.ts);
-          p.resolve(msg);
-          pendingAcks.current.delete(msg.clientMsgId ?? "");
+        const key = msg.clientMsgId ?? "";
+        const pending = pendingAcks.current.get(key);
+        if (pending) {
+          setRtt(Date.now() - pending.ts);
+          pending.resolve(msg);
+          pendingAcks.current.delete(key);
         }
       }
 
-      if (msg.type === "pong") return; // handled in ping loop
-
+      if (msg.type === "pong") return;
       onMessageRef.current?.(msg);
     };
 
     ws.onclose = (ev: CloseEvent) => {
       clearInterval(pingTimer.current);
+      if (wsRef.current === ws) {
+        wsRef.current = null;
+        setSocketId(null);
+      }
+
+      // A pending ACK cannot be trusted after the transport is lost.
+      // Resolve callers instead of leaving promises pending until timeout.
+      pendingAcks.current.forEach((pending) => pending.resolve(null));
+      pendingAcks.current.clear();
+
       setState("disconnected");
       if (!ev.wasClean && retriesRef.current < MAX_RETRIES) {
         const delay = RETRY_BASE_MS * Math.pow(2, retriesRef.current);
@@ -122,6 +150,9 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
       clearInterval(pingTimer.current);
       clearTimeout(retryTimer.current);
       wsRef.current?.close();
+      wsRef.current = null;
+      pendingAcks.current.forEach((pending) => pending.resolve(null));
+      pendingAcks.current.clear();
     };
   }, [connect]);
 
@@ -135,8 +166,8 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   }, []);
 
   /**
-   * sendMessage — optimistic send with ACK promise.
-   * Resolves with ACK payload or null on timeout.
+   * sendMessage — optimistic send with an ACK promise.
+   * Resolves with the server ACK or null when delivery cannot be confirmed.
    */
   const sendMessage = useCallback(
     (content: string, clientMsgId: string) => {
@@ -159,14 +190,18 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
     [rawSend]
   );
 
-  const join = useCallback(
-    (token: string, room: string) => rawSend({ type: "join", token, room }),
-    [rawSend]
-  );
-  const switchRoom = useCallback(
-    (room: string) => rawSend({ type: "switch_room", room }),
-    [rawSend]
-  );
+  // Keep the intended authenticated room even while the socket is offline.
+  // If join is requested during connection setup, onopen will perform it.
+  const join = useCallback((token: string, room: string) => {
+    activeSession.current = { token, room };
+    return rawSend({ type: "join", token, room });
+  }, [rawSend]);
+
+  const switchRoom = useCallback((room: string) => {
+    if (activeSession.current) activeSession.current.room = room;
+    return rawSend({ type: "switch_room", room });
+  }, [rawSend]);
+
   const sendTyping = useCallback(
     (isTyping: boolean) => rawSend({ type: "typing", isTyping }),
     [rawSend]
