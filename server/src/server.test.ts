@@ -129,6 +129,7 @@ beforeAll(async () => {
           room: session.room,
           content: msg.content.trim(),
           timestamp: new Date().toISOString(),
+          replyToId: msg.replyToId || null,
         };
         const delivered = broadcast(session.room, { type: "message", message });
         await db.insertMessage(message);
