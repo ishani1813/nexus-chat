@@ -76,7 +76,7 @@ beforeAll(async () => {
     const socketId = uuidv4();
     send(ws, { type: "welcome", socketId, rooms: ROOMS });
 
-    ws.on("message", (raw) => {
+    ws.on("message", async (raw) => {
       const msg = JSON.parse(raw.toString());
       const session = sessions.get(socketId);
 
