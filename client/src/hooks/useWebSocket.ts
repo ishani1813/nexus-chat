@@ -202,10 +202,21 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
     return rawSend({ type: "switch_room", room });
   }, [rawSend]);
 
+  const logout = useCallback(() => {
+    activeSession.current = null;
+    clearTimeout(retryTimer.current);
+    retriesRef.current = MAX_RETRIES;
+    const ws = wsRef.current;
+    wsRef.current = null;
+    if (ws && ws.readyState < WebSocket.CLOSING) ws.close(1000, "User logged out");
+    setSocketId(null);
+    setState("disconnected");
+  }, []);
+
   const sendTyping = useCallback(
     (isTyping: boolean) => rawSend({ type: "typing", isTyping }),
     [rawSend]
   );
 
-  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping };
+  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, logout };
 }
