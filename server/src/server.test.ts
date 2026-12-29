@@ -64,6 +64,7 @@ function broadcast(room: RoomId, payload: unknown, exceptSocketId?: string) {
 
 beforeAll(async () => {
   db = createDb(":memory:");
+  await db.ready;
   ROOMS.forEach((r) => rooms.set(r, new Set()));
 
   const app = express();
@@ -101,7 +102,7 @@ beforeAll(async () => {
           type: "joined",
           room: msg.room,
           username,
-          history: db.getRecentMessages(msg.room, MAX_HISTORY),
+          history: await db.getRecentMessages(msg.room, MAX_HISTORY),
         });
         broadcast(msg.room, { type: "user_joined", userId: socketId }, socketId);
       }
@@ -130,7 +131,7 @@ beforeAll(async () => {
           timestamp: new Date().toISOString(),
         };
         const delivered = broadcast(session.room, { type: "message", message });
-        db.insertMessage(message);
+        await db.insertMessage(message);
         send(ws, { type: "message_ack", clientMsgId: msg.clientMsgId || null, delivered });
       }
     });
@@ -181,18 +182,18 @@ beforeAll(async () => {
   });
 });
 
-afterAll(() => {
+afterAll(async () => {
   server.close();
-  db.close();
+  await db.close();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   sessions.clear();
   rooms.forEach((s) => s.clear());
   // Each test gets a clean messages table; users persist across tests
   // since each test creates uniquely-named users via makeUser() below,
   // so there's no need to reset the users table between tests.
-  db.raw.exec("DELETE FROM messages");
+  db.raw?.exec("DELETE FROM messages");
 });
 
 function connect(): Promise<WebSocket> {
@@ -360,7 +361,7 @@ describe("room isolation", () => {
   });
 });
 
-// ─── Persistence (SQLite, not memory) ──────────────────────────────────────
+// ─── Persistence (isolated test database) ──────────────────────────────────────
 describe("persistence", () => {
   it("replays room history to a client joining after messages were sent", async () => {
     const alice = await makeUser();
@@ -393,7 +394,7 @@ describe("persistence", () => {
     // Read directly from the DB layer, bypassing any WebSocket/in-memory
     // path entirely — this is the actual proof that history survives a
     // server restart (a restart drops in-memory state but not the DB file).
-    const fromDb = db.getRecentMessages("design", 10);
+    const fromDb = await db.getRecentMessages("design", 10);
     expect(fromDb).toHaveLength(1);
     expect(fromDb[0].content).toBe("durable message");
   });
