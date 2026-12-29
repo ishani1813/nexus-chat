@@ -26,6 +26,7 @@ export interface AuthUser {
 
 export interface Session {
   id: string;
+  userId: string;
   ws: WebSocket;
   username: string;
   room: RoomId;
