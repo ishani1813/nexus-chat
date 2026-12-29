@@ -12,15 +12,17 @@ interface SidebarProps {
   rtt: number | null;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  onLogout: () => void;
 }
 
-export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose}: SidebarProps) {
+export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout}: SidebarProps) {
   const connected = connState === "connected";
   const content = (
     <aside className="nc-sidebar">
       <div className="nc-brand">
         <div className="nc-brand-mark">N</div>
         <div><div className="nc-brand-name">NEXUS</div><div className="nc-brand-caption">Your conversations</div></div>
+        <button className="nc-header-action" onClick={onLogout} title="Log out" aria-label="Log out" style={{marginLeft:"auto",padding:"6px 9px",fontSize:11}}>Log out</button>
         {onMobileClose && <button className="nc-header-action" style={{marginLeft:"auto"}} onClick={onMobileClose} aria-label="Close navigation">×</button>}
       </div>
 
