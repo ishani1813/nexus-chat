@@ -89,6 +89,7 @@ beforeAll(async () => {
         if (session?.room) rooms.get(session.room)?.delete(socketId);
         sessions.set(socketId, {
           id: socketId,
+          userId: authUser.id,
           ws,
           username,
           room: msg.room,
@@ -122,7 +123,7 @@ beforeAll(async () => {
         const message: ChatMessage = {
           id: uuidv4(),
           clientMsgId: msg.clientMsgId || null,
-          userId: socketId,
+          userId: session.userId,
           username: session.username,
           room: session.room,
           content: msg.content.trim(),
