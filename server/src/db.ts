@@ -6,6 +6,7 @@ import type { RoomId, ChatMessage } from "./types";
 
 const DB_PATH = process.env.NEXUS_DB_PATH || path.join(__dirname, "..", "data", "nexus-chat.db");
 type UserRow = { id: string; username: string; password_hash: string };
+export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
 
 export interface Db {
   ready: Promise<void>;
@@ -14,6 +15,8 @@ export interface Db {
   findUserByUsername(username: string): Promise<UserRow | undefined>;
   insertMessage(message: ChatMessage): Promise<void>;
   getRecentMessages(room: RoomId, limit?: number): Promise<ChatMessage[]>;
+  toggleReaction(messageId: string, userId: string, username: string, emoji: string): Promise<boolean>;
+  getReactions(messageId: string): Promise<ReactionRecord[]>;
   close(): Promise<void>;
 }
 
@@ -25,6 +28,8 @@ function createSqliteDb(dbPath: string): Db {
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
+    CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
+    CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
   `);
   return {
     ready: Promise.resolve(), raw: db,
@@ -41,6 +46,20 @@ function createSqliteDb(dbPath: string): Db {
       const rows = db.prepare(`SELECT id, client_msg_id as clientMsgId, user_id as userId, username, room, content, timestamp FROM messages WHERE room = ? ORDER BY timestamp DESC LIMIT ?`).all(room, limit) as ChatMessage[];
       return rows.reverse();
     },
+    async toggleReaction(messageId, userId, username, emoji) {
+      const existing = db.prepare("SELECT 1 FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").get(messageId, userId, emoji);
+      if (existing) {
+        db.prepare("DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").run(messageId, userId, emoji);
+        return false;
+      }
+      const message = db.prepare("SELECT 1 FROM messages WHERE id = ?").get(messageId);
+      if (!message) throw new Error("Message not found");
+      db.prepare("INSERT INTO reactions (message_id, user_id, username, emoji, created_at) VALUES (?, ?, ?, ?, ?)").run(messageId, userId, username, emoji, new Date().toISOString());
+      return true;
+    },
+    async getReactions(messageId) {
+      return db.prepare("SELECT message_id AS messageId, user_id AS userId, username, emoji FROM reactions WHERE message_id = ? ORDER BY created_at").all(messageId) as ReactionRecord[];
+    },
     async close() { db.close(); },
   };
 }
@@ -51,6 +70,8 @@ function createPostgresDb(connectionString: string): Db {
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
+    CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
+    CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
   `).then(() => undefined);
   return {
     ready,
@@ -71,6 +92,32 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const result = await pool.query<ChatMessage>('SELECT id, client_msg_id AS "clientMsgId", user_id AS "userId", username, room, content, timestamp FROM messages WHERE room = $1 ORDER BY timestamp DESC LIMIT $2', [room, limit]);
       return result.rows.reverse();
+    },
+    async toggleReaction(messageId, userId, username, emoji) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const message = await client.query("SELECT id FROM messages WHERE id = $1", [messageId]);
+        if (message.rowCount === 0) throw new Error("Message not found");
+        const existing = await client.query("DELETE FROM reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3 RETURNING message_id", [messageId, userId, emoji]);
+        if (existing.rowCount === 0) {
+          await client.query("INSERT INTO reactions (message_id, user_id, username, emoji, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", [messageId, userId, username, emoji, new Date().toISOString()]);
+          await client.query("COMMIT");
+          return true;
+        }
+        await client.query("COMMIT");
+        return false;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async getReactions(messageId) {
+      await ready;
+      const result = await pool.query<ReactionRecord>('SELECT message_id AS "messageId", user_id AS "userId", username, emoji FROM reactions WHERE message_id = $1 ORDER BY created_at', [messageId]);
+      return result.rows;
     },
     async close() { await pool.end(); },
   };
