@@ -4,6 +4,8 @@ export type ConnState = "connecting" | "connected" | "reconnecting" | "disconnec
 
 export type DeliveryStatus = "sending" | "sent" | "delivered" | "failed";
 
+export interface MessageReaction { messageId: string; userId: string; username: string; emoji: string; }
+
 export interface ChatMessage {
   id: string;
   clientMsgId?: string | null;
@@ -52,6 +54,7 @@ export type ServerMessage =
       metrics: Metrics;
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "reaction_update"; messageId: string; reactions: MessageReaction[] }
   | {
       type: "message_ack";
       clientMsgId: string | null;
