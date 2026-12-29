@@ -288,6 +288,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
 
         sessions.set(socketId, {
           id: socketId,
+          userId: authUser.id,
           ws,
           username,
           room,
@@ -357,7 +358,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const message: ChatMessage = {
           id: uuidv4(),
           clientMsgId: clientMsgId || null,
-          userId: socketId,
+          userId: session.userId,
           username: session.username,
           room: session.room,
           content: content.trim(),
