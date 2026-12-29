@@ -10,9 +10,9 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
 }
 interface ChatWindowProps {
   messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[];
-  onSend:(content:string)=>void; onTyping:(isTyping:boolean)=>void; connState:ConnState; onMenuOpen:()=>void;
+  onSend:(content:string)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void;
 }
-export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTyping,connState,onMenuOpen}:ChatWindowProps) {
+export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTyping,onReaction,connState,onMenuOpen}:ChatWindowProps) {
   const [input,setInput] = useState("");
   const [typing,setTyping] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -57,7 +57,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
         <p>This is the beginning of #{currentRoom}. Start the conversation.</p>
       </div> : <>
         <div className="nc-date-divider"><span>Conversation</span></div>
-        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId}/>)}
+        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction}/>)}
       </>}
       <div ref={bottomRef}/>
     </div>
