@@ -5,9 +5,14 @@ import type { Db } from "./db";
 import type { AuthUser } from "./types";
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-change-in-production";
+if (process.env.NODE_ENV === "production" && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+  throw new Error("JWT_SECRET must be configured with at least 32 characters in production");
+}
 const JWT_EXPIRY = "24h";
 const SALT_ROUNDS = 10;
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_BYTES = 72;
 
 export class AuthError extends Error {
   constructor(message: string) {
@@ -16,13 +21,25 @@ export class AuthError extends Error {
   }
 }
 
-export async function register(db: Db, username: string, password: string): Promise<{ user: AuthUser; token: string }> {
-  if (!USERNAME_RE.test(username)) {
+function validateCredentials(username: unknown, password: unknown): asserts username is string {
+  if (typeof username !== "string" || !USERNAME_RE.test(username)) {
     throw new AuthError("Username must be 3-20 characters: letters, numbers, underscore only");
   }
-  if (password.length < 8) {
-    throw new AuthError("Password must be at least 8 characters");
+  if (
+    typeof password !== "string" ||
+    password.length < MIN_PASSWORD_LENGTH ||
+    Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES
+  ) {
+    throw new AuthError("Password must be at least 8 characters and no more than 72 UTF-8 bytes");
   }
+}
+
+export async function register(
+  db: Db,
+  username: unknown,
+  password: unknown
+): Promise<{ user: AuthUser; token: string }> {
+  validateCredentials(username, password);
   if (db.findUserByUsername(username)) {
     throw new AuthError("Username already taken");
   }
@@ -35,7 +52,12 @@ export async function register(db: Db, username: string, password: string): Prom
   return { user, token: signToken(user) };
 }
 
-export async function login(db: Db, username: string, password: string): Promise<{ user: AuthUser; token: string }> {
+export async function login(
+  db: Db,
+  username: unknown,
+  password: unknown
+): Promise<{ user: AuthUser; token: string }> {
+  validateCredentials(username, password);
   const row = db.findUserByUsername(username);
   if (!row) throw new AuthError("Invalid username or password");
 
@@ -53,6 +75,7 @@ export function signToken(user: AuthUser): string {
 export function verifyToken(token: string): AuthUser | null {
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
+    if (typeof decoded.id !== "string" || typeof decoded.username !== "string") return null;
     return { id: decoded.id, username: decoded.username };
   } catch {
     return null;
