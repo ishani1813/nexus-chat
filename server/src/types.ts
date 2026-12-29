@@ -50,6 +50,7 @@ export interface Metrics {
 export type ClientMessage =
   | { type: "join"; token: string; room: RoomId }
   | { type: "message"; content: string; clientMsgId?: string }
+  | { type: "reaction"; messageId: string; emoji: string }
   | { type: "typing"; isTyping?: boolean }
   | { type: "switch_room"; room: RoomId }
   | { type: "ping" };
@@ -66,6 +67,7 @@ export type ServerMessage =
       metrics: Metrics;
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "reaction_update"; messageId: string; reactions: import("./db").ReactionRecord[] }
   | {
       type: "message_ack";
       clientMsgId: string | null;
