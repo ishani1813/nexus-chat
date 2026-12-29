@@ -45,8 +45,20 @@ const server = http.createServer(app);
 // the rate limiter below would bucket every user behind the same IP together.
 app.set("trust proxy", 1);
 
-app.use(cors({ origin: "*" }));
-app.use(express.json());
+const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    // Non-browser clients (health checks, CLI tools) may omit Origin.
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+  credentials: true,
+}));
+app.use(express.json({ limit: "16kb" }));
 
 // ─── WebSocket server with per-message deflate ────────────────────────────────
 const wss = new WebSocket.Server({
@@ -245,13 +257,18 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
       return;
     }
 
+    if (!msg || typeof msg !== "object" || typeof msg.type !== "string") {
+      send(ws, { type: "error", message: "Invalid message payload" });
+      return;
+    }
+
     const session = sessions.get(socketId);
 
     switch (msg.type) {
       // JOIN ──────────────────────────────────────────────────────────────────
       case "join": {
         const { token, room } = msg;
-        const authUser = token ? verifyToken(token) : null;
+        const authUser = typeof token === "string" ? verifyToken(token) : null;
         if (!authUser || !isRoomId(room)) {
           send(ws, { type: "error", message: "Invalid or missing token, or invalid room" });
           return;
@@ -319,7 +336,16 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           return;
         }
         const { content, clientMsgId } = msg;
-        if (!content?.trim()) return;
+        if (typeof content !== "string") {
+          send(ws, { type: "error", message: "Message content must be a string" });
+          return;
+        }
+        if (typeof clientMsgId !== "undefined" &&
+            (typeof clientMsgId !== "string" || clientMsgId.length > 128)) {
+          send(ws, { type: "error", message: "Invalid client message ID" });
+          return;
+        }
+        if (!content.trim()) return;
         if (content.length > MAX_MESSAGE_LENGTH) {
           send(ws, {
             type: "error",
