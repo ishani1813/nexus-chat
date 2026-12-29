@@ -395,6 +395,29 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      // REACTION ───────────────────────────────────────────────────────────────
+      case "reaction": {
+        if (!session) {
+          send(ws, { type: "error", message: "Join a room first" });
+          return;
+        }
+        const { messageId, emoji } = msg;
+        const allowedEmojis = ["👍", "❤️", "😂", "🎉", "😮", "😢"];
+        if (typeof messageId !== "string" || messageId.length > 128 || !allowedEmojis.includes(emoji)) {
+          send(ws, { type: "error", message: "Invalid reaction" });
+          return;
+        }
+        try {
+          await db.toggleReaction(messageId, session.userId, session.username, emoji);
+          const reactions = await db.getReactions(messageId);
+          broadcast(session.room, { type: "reaction_update", messageId, reactions });
+        } catch (err) {
+          console.error("[reaction] update failed:", err);
+          send(ws, { type: "error", message: "Could not update reaction. The message may no longer exist." });
+        }
+        break;
+      }
+
       // TYPING ────────────────────────────────────────────────────────────────
       case "typing": {
         if (!session) return;
