@@ -26,11 +26,18 @@ function createSqliteDb(dbPath: string): Db {
   db.pragma("journal_mode = WAL");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT);
+    CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT;
+    CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
   `);
+  const messageColumns = db.prepare("PRAGMA table_info(messages)").all() as Array<{ name: string }>;
+  if (!messageColumns.some((column) => column.name === "reply_to_id")) {
+    db.exec("ALTER TABLE messages ADD COLUMN reply_to_id TEXT");
+  }
   return {
     ready: Promise.resolve(), raw: db,
     async createUser(user) {
@@ -40,10 +47,10 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
     },
     async insertMessage(message) {
-      db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp);
+      db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null);
     },
     async getRecentMessages(room, limit = 100) {
-      const rows = db.prepare(`SELECT id, client_msg_id as clientMsgId, user_id as userId, username, room, content, timestamp FROM messages WHERE room = ? ORDER BY timestamp DESC LIMIT ?`).all(room, limit) as ChatMessage[];
+      const rows = db.prepare(`SELECT id, client_msg_id as clientMsgId, user_id as userId, username, room, content, timestamp, reply_to_id as replyToId FROM messages WHERE room = ? ORDER BY timestamp DESC LIMIT ?`).all(room, limit) as ChatMessage[];
       return rows.reverse();
     },
     async toggleReaction(messageId, userId, username, emoji) {
@@ -68,7 +75,7 @@ function createPostgresDb(connectionString: string): Db {
   const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 30000 });
   const ready = pool.query(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
@@ -86,11 +93,11 @@ function createPostgresDb(connectionString: string): Db {
     },
     async insertMessage(message) {
       await ready;
-      await pool.query("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp) VALUES ($1, $2, $3, $4, $5, $6, $7)", [message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp]);
+      await pool.query("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null]);
     },
     async getRecentMessages(room, limit = 100) {
       await ready;
-      const result = await pool.query<ChatMessage>('SELECT id, client_msg_id AS "clientMsgId", user_id AS "userId", username, room, content, timestamp FROM messages WHERE room = $1 ORDER BY timestamp DESC LIMIT $2', [room, limit]);
+      const result = await pool.query<ChatMessage>('SELECT id, client_msg_id AS "clientMsgId", user_id AS "userId", username, room, content, timestamp, reply_to_id AS "replyToId" FROM messages WHERE room = $1 ORDER BY timestamp DESC LIMIT $2', [room, limit]);
       return result.rows.reverse();
     },
     async toggleReaction(messageId, userId, username, emoji) {
