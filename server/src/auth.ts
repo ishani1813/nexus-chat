@@ -21,7 +21,7 @@ export class AuthError extends Error {
   }
 }
 
-function validateCredentials(username: unknown, password: unknown): asserts username is string {
+function validateCredentials(username: unknown, password: unknown): { username: string; password: string } {
   if (typeof username !== "string" || !USERNAME_RE.test(username)) {
     throw new AuthError("Username must be 3-20 characters: letters, numbers, underscore only");
   }
@@ -32,6 +32,7 @@ function validateCredentials(username: unknown, password: unknown): asserts user
   ) {
     throw new AuthError("Password must be at least 8 characters and no more than 72 UTF-8 bytes");
   }
+  return { username, password };
 }
 
 export async function register(
@@ -39,8 +40,10 @@ export async function register(
   username: unknown,
   password: unknown
 ): Promise<{ user: AuthUser; token: string }> {
-  validateCredentials(username, password);
-  if (db.findUserByUsername(username)) {
+  const credentials = validateCredentials(username, password);
+  username = credentials.username;
+  password = credentials.password;
+  if (db.findUserByUsername(username))
     throw new AuthError("Username already taken");
   }
 
@@ -57,11 +60,12 @@ export async function login(
   username: unknown,
   password: unknown
 ): Promise<{ user: AuthUser; token: string }> {
-  validateCredentials(username, password);
-  const row = db.findUserByUsername(username);
+  const credentials = validateCredentials(username, password);
+  const { username: validUsername, password: validPassword } = credentials;
+  const row = db.findUserByUsername(validUsername);
   if (!row) throw new AuthError("Invalid username or password");
 
-  const valid = await bcrypt.compare(password, row.password_hash);
+  const valid = await bcrypt.compare(validPassword, row.password_hash);
   if (!valid) throw new AuthError("Invalid username or password");
 
   const user: AuthUser = { id: row.id, username: row.username };
