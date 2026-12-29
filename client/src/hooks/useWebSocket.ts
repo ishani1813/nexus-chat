@@ -170,10 +170,10 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
    * Resolves with the server ACK or null when delivery cannot be confirmed.
    */
   const sendMessage = useCallback(
-    (content: string, clientMsgId: string) => {
+    (content: string, clientMsgId: string, replyToId?: string | null) => {
       return new Promise<Extract<ServerMessage, { type: "message_ack" }> | null>((resolve) => {
         pendingAcks.current.set(clientMsgId, { resolve, ts: Date.now() });
-        const ok = rawSend({ type: "message", content, clientMsgId });
+        const ok = rawSend({ type: "message", content, clientMsgId, replyToId: replyToId ?? null });
         if (!ok) {
           pendingAcks.current.delete(clientMsgId);
           resolve(null);
