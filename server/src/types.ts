@@ -11,6 +11,7 @@ export interface ChatMessage {
   room: RoomId;
   content: string;
   timestamp: string;
+  replyToId: string | null;
 }
 
 export interface UserSummary {
@@ -49,7 +50,7 @@ export interface Metrics {
 // ── Messages the client sends to the server ──────────────────────────────────
 export type ClientMessage =
   | { type: "join"; token: string; room: RoomId }
-  | { type: "message"; content: string; clientMsgId?: string }
+  | { type: "message"; content: string; clientMsgId?: string; replyToId?: string | null }
   | { type: "reaction"; messageId: string; emoji: string }
   | { type: "typing"; isTyping?: boolean }
   | { type: "switch_room"; room: RoomId }
