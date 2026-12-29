@@ -158,7 +158,7 @@ function getMetrics(): Metrics {
       : 0; // honest zero — no messages compressed yet, not an assumed/typical value
 
   return {
-    connectedUsers: sessions.size,
+    connectedUsers: new Set([...sessions.values()].map((session) => session.userId)).size,
     activeRooms: [...rooms.values()].filter((s) => s.size > 0).length,
     totalMessages: metrics.totalMessages,
     successfulDeliveries: metrics.successfulDeliveries,
@@ -226,10 +226,17 @@ function broadcast(
 }
 
 function getRoomUsers(roomId: RoomId): UserSummary[] {
-  return [...(rooms.get(roomId) || [])]
-    .map((sid) => sessions.get(sid))
-    .filter((s): s is Session => Boolean(s))
-    .map(({ id, username, connectedAt }) => ({ id, username, connectedAt }));
+  const uniqueUsers = new Map<string, UserSummary>();
+  for (const socketId of rooms.get(roomId) || []) {
+    const session = sessions.get(socketId);
+    if (!session || uniqueUsers.has(session.userId)) continue;
+    uniqueUsers.set(session.userId, {
+      id: session.userId,
+      username: session.username,
+      connectedAt: session.connectedAt,
+    });
+  }
+  return [...uniqueUsers.values()];
 }
 
 function isRoomId(value: unknown): value is RoomId {
