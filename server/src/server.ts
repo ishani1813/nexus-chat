@@ -309,7 +309,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           type: "joined",
           room,
           username,
-          history: await db.getRecentMessages(room, MAX_HISTORY),
+          history: await Promise.all((await db.getRecentMessages(room, MAX_HISTORY)).map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
@@ -454,7 +454,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         send(ws, {
           type: "room_switched",
           room: newRoom,
-          history: await db.getRecentMessages(newRoom, MAX_HISTORY),
+          history: await Promise.all((await db.getRecentMessages(newRoom, MAX_HISTORY)).map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(newRoom),
         });
 
