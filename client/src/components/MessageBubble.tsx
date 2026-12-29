@@ -11,8 +11,8 @@ function DeliveryBadge({status}:{status?:DeliveryStatus}) {
   const value = status ? DELIVERY_MAP[status] : undefined;
   return value ? <span className="nc-delivery" style={{color:value.color}}>{value.icon}</span> : null;
 }
-interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;}
-export function MessageBubble({message,prevMessage,myId,onReaction}:MessageBubbleProps) {
+interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;}
+export function MessageBubble({message,prevMessage,myId,onReaction,onReply}:MessageBubbleProps) {
   if(message.type==="system") return <div className="nc-system-message">{message.content}</div>;
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
@@ -25,7 +25,9 @@ export function MessageBubble({message,prevMessage,myId,onReaction}:MessageBubbl
     <div className="nc-message-avatar">{!isMine&&!grouped&&<Avatar username={message.username} size={32}/>}</div>
     <div className="nc-message-body">
       {!grouped&&<div className="nc-message-meta"><span className="nc-message-author">{isMine?"You":message.username}</span><span className="nc-message-time">{formatTime(message.timestamp)}</span></div>}
+      {message.replyToId&&<div className="nc-reply-reference">↪ Replying to a message</div>}
       <div className="nc-message-bubble">{message.content}</div>
+      <button type="button" className="nc-reply-action" onClick={()=>onReply(message)} aria-label="Reply to message">↩ Reply</button>
       <div className="nc-reaction-row">
         {counts.map(({emoji,users})=><button key={emoji} type="button" className={`nc-reaction-chip ${users.some(user=>user.userId===myId)?"active":""}`} title={users.map(user=>user.username).join(", ")} onClick={()=>onReaction(message.id,emoji)}>{emoji} <span>{users.length}</span></button>)}
         <div className="nc-reaction-picker" aria-label="Add reaction">
