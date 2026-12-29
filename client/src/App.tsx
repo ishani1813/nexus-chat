@@ -5,7 +5,7 @@ import { Sidebar } from "./components/Sidebar";
 import { ChatWindow } from "./components/ChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
-import type { ChatMessage, MessageReaction, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import type { ChatMessage, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
 import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 
