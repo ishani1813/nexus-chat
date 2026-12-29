@@ -14,6 +14,7 @@ export interface ChatMessage {
   room: RoomId;
   content: string;
   timestamp: string;
+  replyToId?: string | null;
   type?: "system";
   isMine?: boolean;
   deliveryStatus?: DeliveryStatus;
@@ -73,7 +74,7 @@ export type ServerMessage =
 // ── Messages the client sends to the server ───────────────────────────────────
 export type ClientMessage =
   | { type: "join"; username: string; room: RoomId }
-  | { type: "message"; content: string; clientMsgId: string }
+  | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
   | { type: "typing"; isTyping: boolean }
   | { type: "switch_room"; room: RoomId }
   | { type: "ping" };
