@@ -218,5 +218,10 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
     [rawSend]
   );
 
-  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, logout };
+  const sendReaction = useCallback(
+    (messageId: string, emoji: string) => rawSend({ type: "reaction", messageId, emoji }),
+    [rawSend]
+  );
+
+  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, sendReaction, logout };
 }
