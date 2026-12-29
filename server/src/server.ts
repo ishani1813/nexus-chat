@@ -343,7 +343,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           });
           return;
         }
-        const { content, clientMsgId } = msg;
+        const { content, clientMsgId, replyToId } = msg;
         if (typeof content !== "string") {
           send(ws, { type: "error", message: "Message content must be a string" });
           return;
@@ -351,6 +351,11 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (typeof clientMsgId !== "undefined" &&
             (typeof clientMsgId !== "string" || clientMsgId.length > 128)) {
           send(ws, { type: "error", message: "Invalid client message ID" });
+          return;
+        }
+        if (typeof replyToId !== "undefined" && replyToId !== null &&
+            (typeof replyToId !== "string" || replyToId.length > 128)) {
+          send(ws, { type: "error", message: "Invalid reply target" });
           return;
         }
         if (!content.trim()) return;
@@ -370,6 +375,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           room: session.room,
           content: content.trim(),
           timestamp: new Date().toISOString(),
+          replyToId: replyToId || null,
         };
 
         metrics.totalMessages++;
