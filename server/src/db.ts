@@ -10,6 +10,7 @@ export type ReactionRecord = { messageId: string; userId: string; username: stri
 export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
 export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
+export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
 
 export interface Db {
   ready: Promise<void>;
@@ -23,6 +24,7 @@ export interface Db {
   listGroupsForUser(userId: string): Promise<GroupSummary[]>;
   isGroupMember(groupId: string, userId: string): Promise<boolean>;
   getGroup(groupId: string, userId: string): Promise<GroupSummary | undefined>;
+  listGroupMembers(groupId: string): Promise<GroupMember[]>;
   deleteGroup(groupId: string): Promise<void>;
   addGroupMembers(groupId: string, memberIds: string[]): Promise<void>;
   removeGroupMember(groupId: string, userId: string): Promise<void>;
@@ -94,6 +96,9 @@ function createSqliteDb(dbPath: string): Db {
     },
     async getGroup(groupId, userId) {
       return db.prepare("SELECT g.id, g.name, g.description, g.created_by AS createdBy, g.created_at AS createdAt, (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id) AS memberCount, gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=? AND gm.user_id=?").get(groupId, userId) as GroupSummary | undefined;
+    },
+    async listGroupMembers(groupId) {
+      return db.prepare("SELECT u.id, u.username, gm.role, gm.joined_at AS joinedAt FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=? ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END, u.username").all(groupId) as GroupMember[];
     },
     async addGroupMembers(groupId, memberIds) {
       const add = db.prepare("INSERT OR IGNORE INTO group_members (group_id,user_id,role,joined_at) VALUES (?,?,'member',?)");
@@ -220,6 +225,11 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const result=await pool.query<GroupSummary>('SELECT g.id,g.name,g.description,g.created_by AS "createdBy",g.created_at AS "createdAt",(SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id)::int AS "memberCount",gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=$1 AND gm.user_id=$2',[groupId,userId]);
       return result.rows[0];
+    },
+    async listGroupMembers(groupId) {
+      await ready;
+      const result = await pool.query<GroupMember>(`SELECT u.id,u.username,gm.role,gm.joined_at AS "joinedAt" FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1 ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END,u.username`,[groupId]);
+      return result.rows;
     },
     async addGroupMembers(groupId, memberIds) {
       await ready;
