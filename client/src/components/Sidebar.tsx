@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Avatar } from "./Avatar";
 import { ROOM_META, formatUptime } from "../utils/helpers";
-import type { ConnState, GroupSummary, Metrics, RoomId, UserSummary } from "../types";
+import type { ConnState, GroupInvitation, GroupSummary, Metrics, RoomId, UserSummary } from "../types";
 
 interface SidebarProps {
   rooms: RoomId[];
@@ -18,10 +18,10 @@ interface SidebarProps {
   dmUsers: Array<{id:string;username:string}>;
   activeDmId: string | null;
   onOpenDm: (user:{id:string;username:string})=>void;
-  groups: GroupSummary[]; activeGroupId: string|null; onOpenGroup:(group:GroupSummary)=>void; onCreateGroup:()=>void;
+  groups: GroupSummary[]; invitations: GroupInvitation[]; onRespondInvitation:(invitation:GroupInvitation,accept:boolean)=>void; activeGroupId: string|null; onOpenGroup:(group:GroupSummary)=>void; onCreateGroup:()=>void;
 }
 
-export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId,dmUsers,activeDmId,onOpenDm,groups,activeGroupId,onOpenGroup,onCreateGroup}: SidebarProps) {
+export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId,dmUsers,activeDmId,onOpenDm,groups,invitations,onRespondInvitation,activeGroupId,onOpenGroup,onCreateGroup}: SidebarProps) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const connected = connState === "connected";
   const content = (
@@ -48,6 +48,7 @@ export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,
         {dmUsers.length ? dmUsers.map(u=><button key={u.id} className={activeDmId===u.id?"nc-channel active":"nc-channel"} onClick={()=>{onOpenDm(u);onMobileClose?.();}} style={{width:"100%",textAlign:"left"}}>
           <Avatar username={u.username} size={27}/><span className="nc-channel-name">{u.username}</span>
         </button>) : <div style={{padding:"7px 10px",color:"var(--subtle)",fontSize:11}}>No other accounts yet.</div>}
+        {invitations.length>0&&<><div className="nc-section-label" style={{marginTop:18}}>Group invitations <span style={{float:"right",color:"var(--accent)"}}>{invitations.length}</span></div>{invitations.map(invitation=><div key={invitation.id} style={{margin:"7px 8px",padding:10,border:"1px solid var(--border)",borderRadius:10,background:"var(--panel)"}}><div style={{fontSize:12,fontWeight:700,marginBottom:4}}>{invitation.groupName}</div><div style={{fontSize:11,color:"var(--muted)",marginBottom:9}}>Invited by {invitation.inviterUsername}</div><div style={{display:"flex",gap:7}}><button onClick={()=>onRespondInvitation(invitation,true)} style={{flex:1,padding:"6px 8px",border:0,borderRadius:7,background:"var(--accent)",color:"#fff",cursor:"pointer",fontSize:11}}>Accept</button><button onClick={()=>onRespondInvitation(invitation,false)} style={{flex:1,padding:"6px 8px",border:"1px solid var(--border)",borderRadius:7,background:"transparent",color:"var(--text)",cursor:"pointer",fontSize:11}}>Decline</button></div></div>)}</>}
         <div className="nc-section-label" style={{marginTop:18}}>Groups <button onClick={onCreateGroup} title="Create a private group" style={{float:"right",border:0,background:"transparent",color:"var(--accent)",cursor:"pointer",fontSize:16}}>＋</button><span style={{float:"right",color:"var(--muted)",marginRight:8}}>{groups.length}</span></div>
         {groups.length ? groups.map(g=><button key={g.id} className={activeGroupId===g.id?"nc-channel active":"nc-channel"} onClick={()=>{onOpenGroup(g);onMobileClose?.();}} style={{width:"100%",textAlign:"left"}}><span className="nc-channel-icon">◎</span><span className="nc-channel-name">{g.name}</span><span style={{marginLeft:"auto",fontSize:10,color:"var(--muted)"}}>{g.memberCount}</span></button>) : <div style={{padding:"7px 10px",color:"var(--subtle)",fontSize:11}}>No groups yet. Use ＋ to create one.</div>}
         <div className="nc-section-label" style={{marginTop:13}}>People <span style={{float:"right",color:"var(--muted)"}}>{users.length}</span></div>
