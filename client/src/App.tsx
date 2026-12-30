@@ -34,9 +34,9 @@ export default function App() {
   const [groupMessages,setGroupMessages] = useState<GroupMessage[]>([]);
   const [groupMembers,setGroupMembers] = useState<GroupMember[]>([]);
   const [unreadCounts,setUnreadCounts] = useState<Record<string,number>>({});
-  const unreadLoadedFor=useRef<string|null>(null);
-  useEffect(()=>{ if(!myUserId){unreadLoadedFor.current=null;return;} try{setUnreadCounts(JSON.parse(localStorage.getItem(`nexuschat-unread-${myUserId}`)||"{}"));}catch{setUnreadCounts({});} unreadLoadedFor.current=myUserId; },[myUserId]);
-  useEffect(()=>{if(myUserId&&unreadLoadedFor.current===myUserId)localStorage.setItem(`nexuschat-unread-${myUserId}`,JSON.stringify(unreadCounts));},[myUserId,unreadCounts]);
+  const [unreadReadyFor,setUnreadReadyFor]=useState<string|null>(null);
+  useEffect(()=>{ if(!myUserId){setUnreadReadyFor(null);return;} try{const saved=JSON.parse(localStorage.getItem(`nexuschat-unread-${myUserId}`)||"{}");setUnreadCounts(saved&&typeof saved==="object"&&!Array.isArray(saved)?saved:{});}catch{setUnreadCounts({});} setUnreadReadyFor(myUserId); },[myUserId]);
+  useEffect(()=>{if(myUserId&&unreadReadyFor===myUserId)localStorage.setItem(`nexuschat-unread-${myUserId}`,JSON.stringify(unreadCounts));},[myUserId,unreadReadyFor,unreadCounts]);
   const changeUnread=(key:string,delta:number)=>setUnreadCounts(prev=>({...prev,[key]:Math.max(0,(prev[key]||0)+delta)}));
   const clearUnread=(key:string)=>setUnreadCounts(prev=>({...prev,[key]:0}));
   const [typingUsers,setTypingUsers] = useState<TypingUser[]>([]);
