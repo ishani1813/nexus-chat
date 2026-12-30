@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from "react";
-import type { ConnState, Metrics, ServerMessage } from "../types";
+import type { ConnState, Metrics, RoomId, ServerMessage } from "../types";
 
 const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:4000";
 const MAX_RETRIES = 6;
