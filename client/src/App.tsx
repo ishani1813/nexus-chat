@@ -4,9 +4,10 @@ import { JoinScreen } from "./components/JoinScreen";
 import { Sidebar } from "./components/Sidebar";
 import { ChatWindow } from "./components/ChatWindow";
 import { DirectMessageWindow } from "./components/DirectMessageWindow";
+import { GroupChatWindow } from "./components/GroupChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
-import type { ChatMessage, DirectMessage, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import type { ChatMessage, DirectMessage, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
 import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 
@@ -27,6 +28,9 @@ export default function App() {
   const [dmUsers,setDmUsers] = useState<Array<{id:string;username:string}>>([]);
   const [activeDm,setActiveDm] = useState<{id:string;username:string}|null>(null);
   const [dmMessages,setDmMessages] = useState<DirectMessage[]>([]);
+  const [groups,setGroups] = useState<GroupSummary[]>([]);
+  const [activeGroup,setActiveGroup] = useState<GroupSummary|null>(null);
+  const [groupMessages,setGroupMessages] = useState<GroupMessage[]>([]);
   const [typingUsers,setTypingUsers] = useState<TypingUser[]>([]);
   const [metrics,setMetrics] = useState<Metrics|null>(null);
   const [errorBanner,setErrorBanner] = useState<string|null>(null);
@@ -69,6 +73,21 @@ export default function App() {
       case "dm_history":
         if(activeDm?.id===msg.user.id) setDmMessages(msg.messages);
         break;
+      case "groups_list":
+        setGroups(msg.groups);
+        break;
+      case "group_created":
+        setGroups(prev=>[msg.group,...prev.filter(g=>g.id!==msg.group.id)]);
+        setActiveGroup(msg.group);setActiveDm(null);setGroupMessages([]);
+        break;
+      case "group_history":
+        if(activeGroup?.id===msg.group.id) setGroupMessages(msg.messages);
+        break;
+      case "group_message": {
+        const m=msg.message;
+        if(activeGroup?.id===m.groupId) setGroupMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
+        break;
+      }
       case "dm_message": {
         const m=msg.message;
         if(activeDm && myUserId && ((m.senderId===myUserId && m.recipientId===activeDm.id)||(m.senderId===activeDm.id && m.recipientId===myUserId))) {
@@ -80,12 +99,14 @@ export default function App() {
         clearTimeout(errorTimer.current);setErrorBanner(msg.message);errorTimer.current=setTimeout(()=>setErrorBanner(null),4000);break;
       default:break;
     }
-  },[currentRoom,activeDm,myUserId]);
+  },[currentRoom,activeDm,activeGroup,myUserId]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
-  useEffect(()=>{if(phase==="chat"&&connState==="connected")requestDmUsers();},[phase,connState,requestDmUsers]);
-  const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setDmMessages([]);openDm(user.id);},[openDm]);
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,createGroup,openGroup,sendGroupMessage,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();}},[phase,connState,requestDmUsers,requestGroups]);
+  const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
+  const handleOpenGroup=useCallback((group:GroupSummary)=>{setActiveGroup(group);setActiveDm(null);setGroupMessages([]);openGroup(group.id);},[openGroup]);
+  const handleCreateGroup=useCallback(()=>{const name=window.prompt("Name your private group:")?.trim();if(!name)return;const names=window.prompt("Enter member usernames separated by commas (leave blank for just you):")??"";const selected=names.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);const memberIds=dmUsers.filter(u=>selected.includes(u.username.toLowerCase())).map(u=>u.id);const missing=selected.filter(n=>!dmUsers.some(u=>u.username.toLowerCase()===n));if(missing.length){setErrorBanner("Unknown usernames: "+missing.join(", "));return;}if(!createGroup(name,memberIds))setErrorBanner("Not connected. Please try again.");},[dmUsers,createGroup]);
   const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
 
   // Restore the saved login after a page refresh.
@@ -100,7 +121,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     clearSession();
     logout();
-    setMyUsername(null);setMyUserId(null);setMessages([]);setUsers([]);setDmUsers([]);setActiveDm(null);setDmMessages([]);setTypingUsers([]);
+    setMyUsername(null);setMyUserId(null);setMessages([]);setUsers([]);setDmUsers([]);setActiveDm(null);setDmMessages([]);setGroups([]);setActiveGroup(null);setGroupMessages([]);setTypingUsers([]);
     setCurrentRoom("general");setShowMetrics(false);setPhase("join");
   },[logout]);
 
@@ -117,16 +138,16 @@ export default function App() {
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm}/>
+      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
-        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm}/>
+        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
     <main className="nc-main">
-      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages} myId={myUserId} connState={connState} onSend={content=>sendDirectMessage(activeDm.id,content)} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
+      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeGroup?<GroupChatWindow group={activeGroup} messages={groupMessages} myId={myUserId} connState={connState} onSend={content=>sendGroupMessage(activeGroup.id,content)} onBack={()=>setActiveGroup(null)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages} myId={myUserId} connState={connState} onSend={content=>sendDirectMessage(activeDm.id,content)} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
     </main>
     <button className="nc-header-action" onClick={()=>setShowMetrics(v=>!v)} title={showMetrics?"Back to chat":"View performance dashboard"} aria-label={showMetrics?"Back to chat":"View performance dashboard"} style={{position:"fixed",right:25,bottom:25,zIndex:60,width:44,height:44,borderRadius:14,background:"linear-gradient(145deg,#a98dff,#7955f5)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",boxShadow:"0 8px 25px rgba(121,85,245,.32)"}}>
       {showMetrics?"✦":"⌁"}
