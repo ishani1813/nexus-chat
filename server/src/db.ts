@@ -189,7 +189,7 @@ function createSqliteDb(dbPath: string): Db {
         db.prepare("DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").run(messageId, userId, emoji);
         return false;
       }
-      const message = db.prepare("SELECT 1 FROM messages WHERE id = ?").get(messageId);
+      const message = db.prepare("SELECT 1 FROM messages WHERE id = ? UNION ALL SELECT 1 FROM direct_messages WHERE id = ? UNION ALL SELECT 1 FROM group_messages WHERE id = ? LIMIT 1").get(messageId,messageId,messageId);
       if (!message) throw new Error("Message not found");
       db.prepare("INSERT INTO reactions (message_id, user_id, username, emoji, created_at) VALUES (?, ?, ?, ?, ?)").run(messageId, userId, username, emoji, new Date().toISOString());
       return true;
@@ -366,7 +366,7 @@ function createPostgresDb(connectionString: string): Db {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const message = await client.query("SELECT id FROM messages WHERE id = $1", [messageId]);
+        const message = await client.query("SELECT id FROM messages WHERE id = $1 UNION ALL SELECT id FROM direct_messages WHERE id = $1 UNION ALL SELECT id FROM group_messages WHERE id = $1 LIMIT 1", [messageId]);
         if (message.rowCount === 0) throw new Error("Message not found");
         const existing = await client.query("DELETE FROM reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3 RETURNING message_id", [messageId, userId, emoji]);
         if (existing.rowCount === 0) {
