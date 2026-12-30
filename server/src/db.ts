@@ -8,6 +8,8 @@ const DB_PATH = process.env.NEXUS_DB_PATH || path.join(__dirname, "..", "data", 
 type UserRow = { id: string; username: string; password_hash: string };
 export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
 export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
+export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
+export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
 
 export interface Db {
   ready: Promise<void>;
