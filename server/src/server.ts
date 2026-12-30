@@ -485,6 +485,37 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "group_invite": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || !Array.isArray(msg.memberIds) || msg.memberIds.length > 49 ||
+            msg.memberIds.some(id => typeof id !== "string" || id.length > 128)) {
+          send(ws, { type: "error", message: "Invalid group invitation." }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group || group.role !== "admin") { send(ws, { type: "error", message: "Only the group creator can invite members." }); return; }
+        const available = new Set((await db.listUsers(session.userId)).map(user => user.id));
+        if (msg.memberIds.some(id => !available.has(id))) { send(ws, { type: "error", message: "One or more users could not be found." }); return; }
+        await db.addGroupMembers(group.id, [...new Set(msg.memberIds)]);
+        for (const recipientSession of sessions.values()) {
+          if (msg.memberIds.includes(recipientSession.userId)) send(recipientSession.ws, { type: "groups_list", groups: await db.listGroupsForUser(recipientSession.userId) });
+        }
+        send(ws, { type: "groups_list", groups: await db.listGroupsForUser(session.userId) });
+        break;
+      }
+
+      case "group_leave": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128) { send(ws, { type: "error", message: "Invalid group." }); return; }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group) { send(ws, { type: "error", message: "Group not found or access denied." }); return; }
+        if (group.role === "admin") { send(ws, { type: "error", message: "The group creator cannot leave. Delete the group instead." }); return; }
+        await db.removeGroupMember(group.id, session.userId);
+        for (const recipientSession of sessions.values()) {
+          send(recipientSession.ws, { type: "group_left", groupId: group.id, userId: session.userId });
+        }
+        break;
+      }
+
       case "group_delete": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         if (typeof msg.groupId !== "string" || msg.groupId.length > 128) {
