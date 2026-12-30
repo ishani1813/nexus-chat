@@ -57,6 +57,10 @@ export type ClientMessage =
   | { type: "dm_users" }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string }
+  | { type: "groups_list" }
+  | { type: "group_create"; name: string; memberIds: string[] }
+  | { type: "group_open"; groupId: string }
+  | { type: "group_send"; groupId: string; content: string }
   | { type: "ping" };
 
 // ── Messages the server sends to the client ──────────────────────────────────
@@ -87,4 +91,8 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string }> }
   | { type: "dm_history"; user: { id: string; username: string }; messages: import("./db").DirectMessage[] }
   | { type: "dm_message"; message: import("./db").DirectMessage }
+  | { type: "groups_list"; groups: import("./db").GroupSummary[] }
+  | { type: "group_created"; group: import("./db").GroupSummary }
+  | { type: "group_history"; group: import("./db").GroupSummary; messages: import("./db").GroupMessage[] }
+  | { type: "group_message"; message: import("./db").GroupMessage }
   | { type: "error"; message: string };
