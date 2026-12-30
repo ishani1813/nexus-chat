@@ -82,6 +82,7 @@ export type ServerMessage =
   | { type: "group_created"; group: GroupSummary }
   | { type: "group_history"; group: GroupSummary; messages: GroupMessage[] }
   | { type: "group_members"; groupId: string; members: GroupMember[] }
+  | { type: "group_invitations"; invitations: import("../server/src/db").GroupInvitation[] }
   | { type: "group_message"; message: GroupMessage }
   | { type: "group_deleted"; groupId: string }
   | { type: "group_left"; groupId: string; userId: string }
@@ -104,6 +105,8 @@ export type ClientMessage =
   | { type: "group_send"; groupId: string; content: string }
   | { type: "group_delete"; groupId: string }
   | { type: "group_invite"; groupId: string; memberIds: string[] }
+  | { type: "group_invitations" }
+  | { type: "group_invitation_respond"; invitationId: string; accept: boolean }
   | { type: "group_leave"; groupId: string }
   | { type: "group_transfer_admin"; groupId: string; newAdminId: string }
   | { type: "group_remove_member"; groupId: string; memberId: string }
