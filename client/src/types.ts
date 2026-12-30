@@ -25,6 +25,7 @@ export interface DirectMessage { id: string; conversationId: string; senderId: s
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
 export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; }
+export interface GroupMember { id: string; username: string; role: "admin" | "member"; joinedAt: string; }
 
 export interface UserSummary {
   id: string;
@@ -80,6 +81,7 @@ export type ServerMessage =
   | { type: "groups_list"; groups: GroupSummary[] }
   | { type: "group_created"; group: GroupSummary }
   | { type: "group_history"; group: GroupSummary; messages: GroupMessage[] }
+  | { type: "group_members"; groupId: string; members: GroupMember[] }
   | { type: "group_message"; message: GroupMessage }
   | { type: "group_deleted"; groupId: string }
   | { type: "group_left"; groupId: string; userId: string }
@@ -97,6 +99,7 @@ export type ClientMessage =
   | { type: "groups_list" }
   | { type: "group_create"; name: string; memberIds: string[] }
   | { type: "group_open"; groupId: string }
+  | { type: "group_members"; groupId: string }
   | { type: "group_send"; groupId: string; content: string }
   | { type: "group_delete"; groupId: string }
   | { type: "group_invite"; groupId: string; memberIds: string[] }
