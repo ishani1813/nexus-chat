@@ -67,6 +67,7 @@ export type ClientMessage =
   | { type: "group_leave"; groupId: string }
   | { type: "group_transfer_admin"; groupId: string; newAdminId: string }
   | { type: "group_remove_member"; groupId: string; memberId: string }
+  | { type: "group_set_admin"; groupId: string; memberId: string; isAdmin: boolean }
   | { type: "ping" };
 
 // ── Messages the server sends to the client ──────────────────────────────────
