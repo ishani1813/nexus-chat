@@ -495,11 +495,28 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (!group || group.role !== "admin") { send(ws, { type: "error", message: "Only the group creator can invite members." }); return; }
         const available = new Set((await db.listUsers(session.userId)).map(user => user.id));
         if (msg.memberIds.some(id => !available.has(id))) { send(ws, { type: "error", message: "One or more users could not be found." }); return; }
-        await db.addGroupMembers(group.id, [...new Set(msg.memberIds)]);
+        await db.createGroupInvitations(group.id, session.userId, [...new Set(msg.memberIds)].filter(id => id !== session!.userId));
         for (const recipientSession of sessions.values()) {
-          if (msg.memberIds.includes(recipientSession.userId)) send(recipientSession.ws, { type: "groups_list", groups: await db.listGroupsForUser(recipientSession.userId) });
+          if (msg.memberIds.includes(recipientSession.userId)) send(recipientSession.ws, { type: "group_invitations", invitations: await db.listGroupInvitations(recipientSession.userId) });
         }
-        send(ws, { type: "groups_list", groups: await db.listGroupsForUser(session.userId) });
+        send(ws, { type: "group_invitations", invitations: await db.listGroupInvitations(session.userId) });
+        break;
+      }
+
+      case "group_invitations": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        send(ws, { type: "group_invitations", invitations: await db.listGroupInvitations(session.userId) });
+        break;
+      }
+
+      case "group_invitation_respond": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.invitationId !== "string" || msg.invitationId.length > 128 || typeof msg.accept !== "boolean") { send(ws, { type: "error", message: "Invalid invitation response." }); return; }
+        const invitation = await db.getGroupInvitation(msg.invitationId, session.userId);
+        if (!invitation) { send(ws, { type: "error", message: "This invitation is no longer available." }); return; }
+        const groupId = await db.respondToGroupInvitation(msg.invitationId, session.userId, msg.accept);
+        send(ws, { type: "group_invitations", invitations: await db.listGroupInvitations(session.userId) });
+        if (groupId && msg.accept) send(ws, { type: "groups_list", groups: await db.listGroupsForUser(session.userId) });
         break;
       }
 
