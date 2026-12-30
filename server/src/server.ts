@@ -571,6 +571,17 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "group_members": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128) {
+          send(ws, { type: "error", message: "Invalid group." }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group) { send(ws, { type: "error", message: "You are not a member of this group." }); return; }
+        send(ws, { type: "group_members", groupId: msg.groupId, members: await db.listGroupMembers(msg.groupId) });
+        break;
+      }
+
       case "group_send": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const { groupId, content } = msg;
