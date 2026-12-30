@@ -797,12 +797,16 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         });
 
         session.room = newRoom;
+        session.activeDmUserId = undefined;
         rooms.get(newRoom)!.add(socketId);
 
+        const roomHistory = await db.getRecentMessages(newRoom, MAX_HISTORY);
+        const roomReadIds = await db.markRoomMessagesRead(newRoom, session.userId, roomHistory.map(message=>message.id));
+        if(roomReadIds.length) for(const recipientSession of sessions.values()) if(recipientSession.room===newRoom) send(recipientSession.ws,{type:"room_read",room:newRoom,messageIds:roomReadIds,readerId:session.userId});
         send(ws, {
           type: "room_switched",
           room: newRoom,
-          history: await Promise.all((await db.getRecentMessages(newRoom, MAX_HISTORY)).map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, read: roomReadIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(newRoom),
         });
 
