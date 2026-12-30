@@ -23,6 +23,9 @@ export interface ChatMessage {
 
 export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; }
 
+export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
+export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; }
+
 export interface UserSummary {
   id: string;
   username: string;
@@ -74,6 +77,10 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string }> }
   | { type: "dm_history"; user: { id: string; username: string }; messages: DirectMessage[] }
   | { type: "dm_message"; message: DirectMessage }
+  | { type: "groups_list"; groups: GroupSummary[] }
+  | { type: "group_created"; group: GroupSummary }
+  | { type: "group_history"; group: GroupSummary; messages: GroupMessage[] }
+  | { type: "group_message"; message: GroupMessage }
   | { type: "error"; message: string };
 
 // ── Messages the client sends to the server ───────────────────────────────────
@@ -85,4 +92,8 @@ export type ClientMessage =
   | { type: "dm_users" }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string }
+  | { type: "groups_list" }
+  | { type: "group_create"; name: string; memberIds: string[] }
+  | { type: "group_open"; groupId: string }
+  | { type: "group_send"; groupId: string; content: string }
   | { type: "ping" };
