@@ -308,12 +308,14 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         });
         rooms.get(room)!.add(socketId);
 
-        // Send history + room state to joiner (history now read from SQLite)
+        const roomHistory = await db.getRecentMessages(room, MAX_HISTORY);
+        const roomReadIds = await db.markRoomMessagesRead(room, authUser.id, roomHistory.map(message=>message.id));
+        if(roomReadIds.length) for(const recipientSession of sessions.values()) if(recipientSession.room===room) send(recipientSession.ws,{type:"room_read",room,messageIds:roomReadIds,readerId:authUser.id});
         send(ws, {
           type: "joined",
           room,
           username,
-          history: await Promise.all((await db.getRecentMessages(room, MAX_HISTORY)).map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, read: roomReadIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
@@ -393,6 +395,8 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           return;
         }
         const delivered = broadcast(session.room, { type: "message", message });
+        message.delivered = delivered > 1;
+        if(message.delivered) await db.markRoomMessageDelivered(message.id);
 
         // ACK back to sender
         send(ws, {
@@ -402,6 +406,13 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           delivered,
           timestamp: message.timestamp,
         });
+        break;
+      }
+
+      case "room_read": {
+        if(!session || !isRoomId(msg.room) || msg.room!==session.room || !Array.isArray(msg.messageIds) || msg.messageIds.length>MAX_HISTORY || !msg.messageIds.every(id=>typeof id==="string")) { send(ws,{type:"error",message:"Invalid channel read receipt."}); return; }
+        const readIds=await db.markRoomMessagesRead(msg.room,session.userId,msg.messageIds);
+        if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.room===msg.room) send(recipientSession.ws,{type:"room_read",room:msg.room,messageIds:readIds,readerId:session.userId});
         break;
       }
 
@@ -421,7 +432,11 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
         const conversationId = getConversationId(session.userId, target.id);
-        send(ws, { type: "dm_history", user: target, messages: await db.getRecentDirectMessages(conversationId, MAX_HISTORY) });
+        session.activeDmUserId = target.id;
+        const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
+        const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
+        if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
+        send(ws, { type: "dm_history", user: target, messages: history.map(message=>readIds.includes(message.id)?{...message,read:true}:message) });
         break;
       }
 
@@ -434,19 +449,28 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (isRateLimited(socketId)) { send(ws, { type: "error", message: "You're sending messages too fast. Slow down a bit." }); return; }
         const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
+        const conversationId = getConversationId(session.userId, target.id);
+        const targetSessions = [...sessions.values()].filter(item=>item.userId===target.id && item.ws.readyState===WebSocket.OPEN);
+        const isRead = targetSessions.some(item=>item.activeDmUserId===session.userId);
         const message = {
-          id: uuidv4(), conversationId: getConversationId(session.userId, target.id),
+          id: uuidv4(), conversationId,
           senderId: session.userId, senderUsername: session.username, recipientId: target.id,
-          content: content.trim(), timestamp: new Date().toISOString(),
+          content: content.trim(), timestamp: new Date().toISOString(), delivered: targetSessions.length>0, read: isRead,
         };
         try { await db.insertDirectMessage(message); }
         catch (err) { console.error("[db] direct message persistence failed:", err); send(ws, { type: "error", message: "Private message could not be saved." }); return; }
         metrics.totalMessages++;
         for (const recipientSession of sessions.values()) {
-          if (recipientSession.userId === session.userId || recipientSession.userId === target.id) {
-            send(recipientSession.ws, { type: "dm_message", message });
-          }
+          if (recipientSession.userId === session.userId || recipientSession.userId === target.id) send(recipientSession.ws, { type: "dm_message", message });
         }
+        if(isRead) for(const senderSession of sessions.values()) if(senderSession.userId===session.userId) send(senderSession.ws,{type:"dm_read",conversationId,messageIds:[message.id],readerId:target.id});
+        break;
+      }
+
+      case "dm_read": {
+        if(!session || typeof msg.conversationId!=="string" || !Array.isArray(msg.messageIds) || msg.messageIds.length>MAX_HISTORY || !msg.messageIds.every(id=>typeof id==="string")) { send(ws,{type:"error",message:"Invalid direct-message read receipt."}); return; }
+        const readIds=await db.markDirectMessagesRead(msg.conversationId,session.userId,msg.messageIds);
+        if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId!==session.userId) send(recipientSession.ws,{type:"dm_read",conversationId:msg.conversationId,messageIds:readIds,readerId:session.userId});
         break;
       }
 
