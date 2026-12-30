@@ -182,7 +182,7 @@ function createPostgresDb(connectionString: string): Db {
     async isGroupMember(groupId,userId) {
       await ready;
       const result=await pool.query("SELECT 1 FROM group_members WHERE group_id=$1 AND user_id=$2",[groupId,userId]);
-      return result.rowCount>0;
+      return (result.rowCount ?? 0) > 0;
     },
     async getGroup(groupId,userId) {
       await ready;
