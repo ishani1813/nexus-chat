@@ -27,9 +27,8 @@ function createSqliteDb(dbPath: string): Db {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT);
-    CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
-    CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT;
+    CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
@@ -38,6 +37,7 @@ function createSqliteDb(dbPath: string): Db {
   if (!messageColumns.some((column) => column.name === "reply_to_id")) {
     db.exec("ALTER TABLE messages ADD COLUMN reply_to_id TEXT");
   }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id)");
   return {
     ready: Promise.resolve(), raw: db,
     async createUser(user) {
