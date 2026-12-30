@@ -15,9 +15,12 @@ interface SidebarProps {
   onMobileClose?: () => void;
   onLogout: () => void;
   currentUserId: string | null;
+  dmUsers: Array<{id:string;username:string}>;
+  activeDmId: string | null;
+  onOpenDm: (user:{id:string;username:string})=>void;
 }
 
-export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId}: SidebarProps) {
+export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId,dmUsers,activeDmId,onOpenDm}: SidebarProps) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const connected = connState === "connected";
   const content = (
@@ -40,6 +43,10 @@ export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,
           </button>;
         })}
 
+        <div className="nc-section-label" style={{marginTop:18}}>Direct messages <span style={{float:"right",color:"var(--muted)"}}>{dmUsers.length}</span></div>
+        {dmUsers.length ? dmUsers.map(u=><button key={u.id} className={activeDmId===u.id?"nc-channel active":"nc-channel"} onClick={()=>{onOpenDm(u);onMobileClose?.();}} style={{width:"100%",textAlign:"left"}}>
+          <Avatar username={u.username} size={27}/><span className="nc-channel-name">{u.username}</span>
+        </button>) : <div style={{padding:"7px 10px",color:"var(--subtle)",fontSize:11}}>No other accounts yet.</div>}
         <div className="nc-section-label" style={{marginTop:13}}>People <span style={{float:"right",color:"var(--muted)"}}>{users.length}</span></div>
         {users.length ? users.map(u => <div className="nc-online-row" key={u.id} style={{position:"relative",display:"flex",alignItems:"center",gap:8}}><Avatar username={u.username} size={27} showDot/><span style={{flex:1}}>{u.username}</span>{u.id === currentUserId && <div style={{position:"relative"}}><button className="nc-header-action" onClick={() => setProfileMenuOpen(v => !v)} aria-label="Account menu" aria-expanded={profileMenuOpen} title="Account menu" style={{padding:"2px 8px",fontSize:18,lineHeight:1}}>⋮</button>{profileMenuOpen && <div style={{position:"absolute",right:0,top:"100%",zIndex:100,minWidth:120,padding:5,borderRadius:9,background:"var(--panel, #201d2c)",border:"1px solid var(--border, #393348)",boxShadow:"0 8px 24px rgba(0,0,0,.35)"}}><button onClick={() => {setProfileMenuOpen(false);onLogout();}} style={{width:"100%",padding:"9px 12px",textAlign:"left",border:0,borderRadius:6,background:"transparent",color:"var(--danger, #ff7777)",cursor:"pointer"}}>Log out</button></div>}</div>}</div>) : <div style={{padding:"7px 10px",color:"var(--subtle)",fontSize:11}}>No one else is here yet.</div>}
       </div>
