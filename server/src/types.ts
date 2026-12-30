@@ -61,7 +61,7 @@ export type ClientMessage =
   | { type: "group_create"; name: string; memberIds: string[] }
   | { type: "group_open"; groupId: string }
   | { type: "group_members"; groupId: string }
-  | { type: "group_send"; groupId: string; content: string }
+  | { type: "group_send"; groupId: string; content: string; replyToId?: string | null }
   | { type: "group_delete"; groupId: string }
   | { type: "group_invite"; groupId: string; memberIds: string[] }
   | { type: "group_invitations" }
