@@ -55,6 +55,8 @@ export type ClientMessage =
   | { type: "join"; token: string; room: RoomId }
   | { type: "message"; content: string; clientMsgId?: string; replyToId?: string | null }
   | { type: "reaction"; messageId: string; emoji: string }
+  | { type: "dm_reaction"; messageId: string; emoji: string }
+  | { type: "group_reaction"; groupId: string; messageId: string; emoji: string }
   | { type: "typing"; isTyping?: boolean }
   | { type: "switch_room"; room: RoomId }
   | { type: "room_read"; room: RoomId; messageIds: string[] }
