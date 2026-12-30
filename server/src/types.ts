@@ -54,6 +54,9 @@ export type ClientMessage =
   | { type: "reaction"; messageId: string; emoji: string }
   | { type: "typing"; isTyping?: boolean }
   | { type: "switch_room"; room: RoomId }
+  | { type: "dm_users" }
+  | { type: "dm_open"; targetUserId: string }
+  | { type: "dm_send"; targetUserId: string; content: string }
   | { type: "ping" };
 
 // ── Messages the server sends to the client ──────────────────────────────────
@@ -81,4 +84,7 @@ export type ServerMessage =
   | { type: "user_joined"; userId: string; username: string; users: UserSummary[] }
   | { type: "user_left"; userId: string; username: string; users: UserSummary[] }
   | { type: "pong"; serverTime: number; metrics: Metrics }
+  | { type: "dm_users"; users: Array<{ id: string; username: string }> }
+  | { type: "dm_history"; user: { id: string; username: string }; messages: import("./db").DirectMessage[] }
+  | { type: "dm_message"; message: import("./db").DirectMessage }
   | { type: "error"; message: string };
