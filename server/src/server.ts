@@ -434,7 +434,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
         const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
         if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
-        send(ws, { type: "dm_history", user: target, messages: history.map(message=>readIds.includes(message.id)?{...message,read:true}:message) });
+        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
         break;
       }
 
@@ -663,7 +663,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (readIds.length) for (const recipientSession of sessions.values()) {
           if (await db.isGroupMember(group.id, recipientSession.userId)) send(recipientSession.ws, { type: "group_read", groupId: group.id, messageIds: readIds, readerId: session.userId });
         }
-        send(ws, { type: "group_history", group, messages: history.map(message => readIds.includes(message.id) ? { ...message, read: true } : message) });
+        send(ws, { type: "group_history", group, messages: await Promise.all(history.map(async message => ({ ...message, read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
         break;
       }
 
@@ -764,6 +764,43 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           console.error("[reaction] update failed:", err);
           send(ws, { type: "error", message: "Could not update reaction. The message may no longer exist." });
         }
+        break;
+      }
+
+      case "dm_reaction": {
+        if (!session || typeof msg.messageId !== "string" || msg.messageId.length > 128 || !["👍","❤️","😂","🎉","😮","😢"].includes(msg.emoji)) {
+          send(ws, { type: "error", message: "Invalid direct-message reaction." }); return;
+        }
+        const message = [...await db.getRecentDirectMessages(getConversationId(session.userId, session.activeDmUserId ?? ""), MAX_HISTORY)].find(item => item.id === msg.messageId);
+        if (!message || (message.senderId !== session.userId && message.recipientId !== session.userId)) {
+          send(ws, { type: "error", message: "Message not found or access denied." }); return;
+        }
+        try {
+          await db.toggleReaction(message.id, session.userId, session.username, msg.emoji);
+          const reactions = await db.getReactions(message.id);
+          for (const recipientSession of sessions.values()) {
+            if (recipientSession.userId === message.senderId || recipientSession.userId === message.recipientId)
+              send(recipientSession.ws, { type: "dm_reaction_update", conversationId: message.conversationId, messageId: message.id, reactions });
+          }
+        } catch (err) { console.error("[dm_reaction] failed:", err); send(ws, { type: "error", message: "Could not update reaction." }); }
+        break;
+      }
+
+      case "group_reaction": {
+        if (!session || typeof msg.groupId !== "string" || typeof msg.messageId !== "string" || msg.messageId.length > 128 || !["👍","❤️","😂","🎉","😮","😢"].includes(msg.emoji)) {
+          send(ws, { type: "error", message: "Invalid group reaction." }); return;
+        }
+        if (!await db.isGroupMember(msg.groupId, session.userId)) { send(ws, { type: "error", message: "Group access denied." }); return; }
+        const message = (await db.getRecentGroupMessages(msg.groupId, MAX_HISTORY)).find(item => item.id === msg.messageId);
+        if (!message) { send(ws, { type: "error", message: "Group message not found." }); return; }
+        try {
+          await db.toggleReaction(message.id, session.userId, session.username, msg.emoji);
+          const reactions = await db.getReactions(message.id);
+          for (const recipientSession of sessions.values()) {
+            if (await db.isGroupMember(msg.groupId, recipientSession.userId))
+              send(recipientSession.ws, { type: "group_reaction_update", groupId: msg.groupId, messageId: message.id, reactions });
+          }
+        } catch (err) { console.error("[group_reaction] failed:", err); send(ws, { type: "error", message: "Could not update reaction." }); }
         break;
       }
 
