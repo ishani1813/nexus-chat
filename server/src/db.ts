@@ -7,7 +7,7 @@ import type { RoomId, ChatMessage } from "./types";
 const DB_PATH = process.env.NEXUS_DB_PATH || path.join(__dirname, "..", "data", "nexus-chat.db");
 type UserRow = { id: string; username: string; password_hash: string };
 export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
-export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
+export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; delivered?: boolean; read?: boolean };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
 export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId: string | null; replyToContent: string | null; replyToUsername: string | null; delivered?: boolean; read?: boolean };
 export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
@@ -21,6 +21,9 @@ export interface Db {
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
   getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
+  markDirectMessagesRead(conversationId: string, readerId: string, messageIds: string[]): Promise<string[]>;
+  markRoomMessagesRead(room: RoomId, readerId: string, messageIds: string[]): Promise<string[]>;
+  markRoomMessageDelivered(messageId: string): Promise<void>;
   createGroup(group: { id: string; name: string; description: string; createdBy: string; createdAt: string }, memberIds: string[]): Promise<void>;
   listGroupsForUser(userId: string): Promise<GroupSummary[]>;
   isGroupMember(groupId: string, userId: string): Promise<boolean>;
@@ -51,10 +54,10 @@ function createSqliteDb(dbPath: string): Db {
   db.pragma("journal_mode = WAL");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT);
+    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
-    CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_timestamp ON direct_messages (conversation_id, timestamp);
     CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS group_members (group_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', joined_at TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
@@ -72,6 +75,9 @@ function createSqliteDb(dbPath: string): Db {
     db.exec("ALTER TABLE messages ADD COLUMN reply_to_id TEXT");
   }
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id)");
+  for (const name of ["delivered","read"]) if (!messageColumns.some(column=>column.name===name)) db.exec(`ALTER TABLE messages ADD COLUMN ${name} INTEGER NOT NULL DEFAULT 0`);
+  const directColumns = db.prepare("PRAGMA table_info(direct_messages)").all() as Array<{name:string}>;
+  for (const name of ["delivered","read"]) if (!directColumns.some(column=>column.name===name)) db.exec(`ALTER TABLE direct_messages ADD COLUMN ${name} INTEGER NOT NULL DEFAULT 0`);
   const groupMessageColumns = db.prepare("PRAGMA table_info(group_messages)").all() as Array<{ name: string }>;
   for (const name of ["reply_to_id", "reply_to_content", "reply_to_username"]) {
     if (!groupMessageColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE group_messages ADD COLUMN ${name} TEXT`);
@@ -90,11 +96,14 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT id, username FROM users WHERE id <> ? ORDER BY username").all(excludeUserId) as Array<{ id: string; username: string }>;
     },
     async insertDirectMessage(message) {
-      db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp);
+      db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ? 1 : 0, message.read ? 1 : 0);
     },
     async getRecentDirectMessages(conversationId, limit = 100) {
-      return (db.prepare("SELECT id, conversation_id AS conversationId, sender_id AS senderId, sender_username AS senderUsername, recipient_id AS recipientId, content, timestamp FROM direct_messages WHERE conversation_id = ? ORDER BY timestamp DESC LIMIT ?").all(conversationId, limit) as DirectMessage[]).reverse();
+      return (db.prepare("SELECT id, conversation_id AS conversationId, sender_id AS senderId, sender_username AS senderUsername, recipient_id AS recipientId, content, timestamp, delivered, read FROM direct_messages WHERE conversation_id = ? ORDER BY timestamp DESC LIMIT ?").all(conversationId, limit) as DirectMessage[]).reverse();
     },
+    async markDirectMessagesRead(conversationId, readerId, messageIds) { const ids:string[]=[]; const update=db.prepare("UPDATE direct_messages SET read=1 WHERE id=? AND conversation_id=? AND recipient_id=?"); for(const id of messageIds){const result=update.run(id,conversationId,readerId);if(result.changes)ids.push(id);} return ids; },
+    async markRoomMessagesRead(room, readerId, messageIds) { const ids:string[]=[]; const update=db.prepare("UPDATE messages SET read=1 WHERE id=? AND room=? AND user_id<>?"); for(const id of messageIds){const result=update.run(id,room,readerId);if(result.changes)ids.push(id);} return ids; },
+    async markRoomMessageDelivered(messageId) { db.prepare("UPDATE messages SET delivered=1 WHERE id=?").run(messageId); },
     async createGroup(group, memberIds) {
       const tx = db.transaction(() => {
         db.prepare("INSERT INTO groups (id, name, description, created_by, created_at) VALUES (?, ?, ?, ?, ?)").run(group.id, group.name, group.description, group.createdBy, group.createdAt);
@@ -195,9 +204,9 @@ function createPostgresDb(connectionString: string): Db {
   const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 30000 });
   const ready = pool.query(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT);
+    CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
-    CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE);
     CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_timestamp ON direct_messages (conversation_id, timestamp);
     CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS group_members (group_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', joined_at TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
@@ -214,6 +223,10 @@ function createPostgresDb(connectionString: string): Db {
     await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_username TEXT");
     await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS delivered BOOLEAN NOT NULL DEFAULT FALSE");
     await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS read BOOLEAN NOT NULL DEFAULT FALSE");
+    await pool.query("ALTER TABLE messages ADD COLUMN IF NOT EXISTS delivered BOOLEAN NOT NULL DEFAULT FALSE");
+    await pool.query("ALTER TABLE messages ADD COLUMN IF NOT EXISTS read BOOLEAN NOT NULL DEFAULT FALSE");
+    await pool.query("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS delivered BOOLEAN NOT NULL DEFAULT FALSE");
+    await pool.query("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS read BOOLEAN NOT NULL DEFAULT FALSE");
   });
   return {
     ready,
@@ -233,13 +246,16 @@ function createPostgresDb(connectionString: string): Db {
     },
     async insertDirectMessage(message) {
       await ready;
-      await pool.query("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp) VALUES ($1, $2, $3, $4, $5, $6, $7)", [message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp]);
+      await pool.query("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)", [message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ?? false, message.read ?? false]);
     },
     async getRecentDirectMessages(conversationId, limit = 100) {
       await ready;
-      const result = await pool.query<DirectMessage>('SELECT id, conversation_id AS "conversationId", sender_id AS "senderId", sender_username AS "senderUsername", recipient_id AS "recipientId", content, timestamp FROM direct_messages WHERE conversation_id = $1 ORDER BY timestamp DESC LIMIT $2', [conversationId, limit]);
+      const result = await pool.query<DirectMessage>('SELECT id, conversation_id AS "conversationId", sender_id AS "senderId", sender_username AS "senderUsername", recipient_id AS "recipientId", content, timestamp, delivered, read FROM direct_messages WHERE conversation_id = $1 ORDER BY timestamp DESC LIMIT $2', [conversationId, limit]);
       return result.rows.reverse();
     },
+    async markDirectMessagesRead(conversationId, readerId, messageIds) { await ready; if(!messageIds.length)return []; const result=await pool.query<{id:string}>("UPDATE direct_messages SET read=TRUE WHERE conversation_id=$1 AND recipient_id=$2 AND id=ANY($3::text[]) RETURNING id",[conversationId,readerId,messageIds]); return result.rows.map(row=>row.id); },
+    async markRoomMessagesRead(room, readerId, messageIds) { await ready; if(!messageIds.length)return []; const result=await pool.query<{id:string}>("UPDATE messages SET read=TRUE WHERE room=$1 AND user_id<>$2 AND id=ANY($3::text[]) RETURNING id",[room,readerId,messageIds]); return result.rows.map(row=>row.id); },
+    async markRoomMessageDelivered(messageId) { await ready; await pool.query("UPDATE messages SET delivered=TRUE WHERE id=$1",[messageId]); },
     async createGroup(group, memberIds) {
       await ready;
       const client = await pool.connect();
@@ -335,11 +351,11 @@ function createPostgresDb(connectionString: string): Db {
     async markGroupMessagesRead(groupId, readerId, messageIds) { await ready; if (!messageIds.length) return []; const result = await pool.query<{id:string}>("UPDATE group_messages SET read=TRUE WHERE group_id=$1 AND id=ANY($2::text[]) AND sender_id<>$3 RETURNING id",[groupId,messageIds,readerId]); return result.rows.map(row=>row.id); },
     async insertMessage(message) {
       await ready;
-      await pool.query("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null]);
+      await pool.query("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id, delivered, read) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", [message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null, message.delivered ?? false, message.read ?? false]);
     },
     async getRecentMessages(room, limit = 100) {
       await ready;
-      const result = await pool.query<ChatMessage>('SELECT id, client_msg_id AS "clientMsgId", user_id AS "userId", username, room, content, timestamp, reply_to_id AS "replyToId" FROM messages WHERE room = $1 ORDER BY timestamp DESC LIMIT $2', [room, limit]);
+      const result = await pool.query<ChatMessage>('SELECT id, client_msg_id AS "clientMsgId", user_id AS "userId", username, room, content, timestamp, reply_to_id AS "replyToId", delivered, read FROM messages WHERE room = $1 ORDER BY timestamp DESC LIMIT $2', [room, limit]);
       return result.rows.reverse();
     },
     async toggleReaction(messageId, userId, username, emoji) {
