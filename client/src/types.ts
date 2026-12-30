@@ -23,10 +23,10 @@ export interface ChatMessage {
   reactions?: MessageReaction[];
 }
 
-export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; }
+export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; }
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
-export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; }
+export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; }
 export interface GroupMember { id: string; username: string; role: "admin" | "member"; joinedAt: string; }
 export interface GroupInvitation { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string; }
 
@@ -82,6 +82,8 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string }> }
   | { type: "dm_history"; user: { id: string; username: string }; messages: DirectMessage[] }
   | { type: "dm_message"; message: DirectMessage }
+  | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: MessageReaction[] }
+  | { type: "group_reaction_update"; groupId: string; messageId: string; reactions: MessageReaction[] }
   | { type: "dm_read"; conversationId: string; messageIds: string[]; readerId: string }
   | { type: "groups_list"; groups: GroupSummary[] }
   | { type: "group_created"; group: GroupSummary }
