@@ -23,7 +23,7 @@ export interface ChatMessage {
   reactions?: MessageReaction[];
 }
 
-export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; delivered?: boolean; read?: boolean; }
+export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; }
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
 export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; }
@@ -104,7 +104,7 @@ export type ClientMessage =
   | { type: "room_read"; room: RoomId; messageIds: string[] }
   | { type: "dm_users" }
   | { type: "dm_open"; targetUserId: string }
-  | { type: "dm_send"; targetUserId: string; content: string }
+  | { type: "dm_send"; targetUserId: string; content: string; replyToId?: string | null }
   | { type: "dm_read"; conversationId: string; messageIds: string[] }
   | { type: "groups_list" }
   | { type: "group_create"; name: string; memberIds: string[] }
