@@ -252,8 +252,8 @@ function createPostgresDb(connectionString: string): Db {
         await client.query("BEGIN");
         const target = await client.query("SELECT 1 FROM group_members WHERE group_id=$1 AND user_id=$2 FOR UPDATE",[groupId,newAdminId]);
         if (target.rowCount !== 1) { await client.query("ROLLBACK"); return false; }
-        const demoted = await client.query("UPDATE group_members SET role='member' WHERE group_id=$1 AND user_id=$2 AND role='admin'",[groupId,currentAdminId]);
-        if (demoted.rowCount !== 1) { await client.query("ROLLBACK"); return false; }
+        const owner = await client.query("SELECT 1 FROM groups WHERE id=$1 AND created_by=$2 FOR UPDATE",[groupId,currentAdminId]);
+        if (owner.rowCount !== 1) { await client.query("ROLLBACK"); return false; }
         await client.query("UPDATE group_members SET role='admin' WHERE group_id=$1 AND user_id=$2",[groupId,newAdminId]);
         await client.query("UPDATE groups SET created_by=$1 WHERE id=$2",[newAdminId,groupId]);
         await client.query("COMMIT");
