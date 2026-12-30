@@ -10,8 +10,6 @@ export type ReactionRecord = { messageId: string; userId: string; username: stri
 export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
 export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
-export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
-export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
 
 export interface Db {
   ready: Promise<void>;
@@ -41,7 +39,6 @@ function createSqliteDb(dbPath: string): Db {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT);
-    ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT;
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
     CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
