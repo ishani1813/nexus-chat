@@ -17,7 +17,7 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply}:Mess
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
   const reactions = message.reactions || [];
-  const isEmojiOnly = /^[\\p{Extended_Pictographic}\\p{Emoji_Presentation}\\p{Regional_Indicator}\\p{Emoji_Modifier}\\uFE0F\\uFE0E\\u200D\\u20E3\\u{E0020}-\\u{E007F}]+$/u.test(message.content.trim());
+  const isEmojiOnly = /^[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\uFE0E\u200D\u20E3\u{E0020}-\u{E007F}]+$/u.test(message.content.trim());
   const counts = REACTION_CHOICES.map(emoji=>({
     emoji,
     users:reactions.filter(reaction=>reaction.emoji===emoji),
