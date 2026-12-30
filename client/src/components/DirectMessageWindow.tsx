@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { ConnState, DirectMessage } from "../types";
 import { Avatar } from "./Avatar";
+import EmojiPicker from "emoji-picker-react";
 
 interface Props { user:{id:string;username:string}; messages:DirectMessage[]; myId:string|null; connState:ConnState; onSend:(content:string)=>void; onBackToRoom:()=>void; }
 export function DirectMessageWindow({user,messages,myId,connState,onSend,onBackToRoom}:Props){
   const [input,setInput]=useState("");
+  const [showEmojiPicker,setShowEmojiPicker]=useState(false);
   const bottom=useRef<HTMLDivElement>(null);
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[messages]);
-  const send=()=>{const value=input.trim();if(!value||connState!=="connected")return;onSend(value);setInput("");};
+  const send=()=>{const value=input.trim();if(!value||connState!=="connected")return;onSend(value);setInput("");setShowEmojiPicker(false);};
   return <section className="nc-chat-panel">
     <header className="nc-chat-header">
       <button className="nc-header-action" onClick={onBackToRoom} aria-label="Back to channels">←</button>
@@ -21,8 +23,8 @@ export function DirectMessageWindow({user,messages,myId,connState,onSend,onBackT
         return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>{mine&&<span title={m.read?"Read":m.delivered?"Delivered":"Sent"} aria-label={m.read?"Read":m.delivered?"Delivered":"Sent"} style={{fontSize:12,letterSpacing:-2,color:m.read?"#22c55e":"#999",marginLeft:3}}>{m.read?"✓✓":m.delivered?"✓✓":"✓"}</span>}</div><div className="nc-message-bubble">{m.content}</div></div></div>;
       })}<div ref={bottom}/>
     </div>
-    <div className="nc-composer-wrap"><div className="nc-composer">
-      <textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={connState==="connected"?`Message ${user.username}…`:"Reconnecting…"} disabled={connState!=="connected"} rows={1} aria-label="Direct message"/>
+    <div className="nc-composer-wrap" style={{position:"relative"}}>{showEmojiPicker&&<div style={{position:"absolute",bottom:58,left:12,zIndex:30}}><EmojiPicker onEmojiClick={emoji=>setInput(value=>value+emoji.emoji)} height={360} width={320} previewConfig={{showPreview:false}} /></div>}<div className="nc-composer">
+      <button type="button" className="nc-header-action" onClick={()=>setShowEmojiPicker(v=>!v)} aria-label="Open emoji picker" title="Emoji">😊</button><textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={connState==="connected"?`Message ${user.username}…`:"Reconnecting…"} disabled={connState!=="connected"} rows={1} aria-label="Direct message"/>
       <button className="nc-send" onClick={send} disabled={!input.trim()||connState!=="connected"} aria-label="Send direct message">➤</button>
     </div><div className="nc-composer-hint">↵ Enter to send · Shift + Enter for a new line</div></div>
   </section>;
