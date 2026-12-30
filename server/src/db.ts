@@ -9,7 +9,7 @@ type UserRow = { id: string; username: string; password_hash: string };
 export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
 export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
-export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
+export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId: string | null; replyToContent: string | null; replyToUsername: string | null };
 export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type GroupInvitation = { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string };
 
@@ -60,7 +60,7 @@ function createSqliteDb(dbPath: string): Db {
     CREATE TABLE IF NOT EXISTS group_invitations (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, inviter_id TEXT NOT NULL, invitee_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, UNIQUE(group_id, invitee_id));
     CREATE INDEX IF NOT EXISTS idx_group_invitations_invitee ON group_invitations (invitee_id, status);
 
-    CREATE TABLE IF NOT EXISTS group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, reply_to_content TEXT, reply_to_username TEXT);
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
@@ -70,6 +70,10 @@ function createSqliteDb(dbPath: string): Db {
     db.exec("ALTER TABLE messages ADD COLUMN reply_to_id TEXT");
   }
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id)");
+  const groupMessageColumns = db.prepare("PRAGMA table_info(group_messages)").all() as Array<{ name: string }>;
+  for (const name of ["reply_to_id", "reply_to_content", "reply_to_username"]) {
+    if (!groupMessageColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE group_messages ADD COLUMN ${name} TEXT`);
+  }
   return {
     ready: Promise.resolve(), raw: db,
     async createUser(user) {
@@ -151,10 +155,10 @@ function createSqliteDb(dbPath: string): Db {
       tx();
     },
     async insertGroupMessage(message) {
-      db.prepare("INSERT INTO group_messages (id, group_id, sender_id, sender_username, content, timestamp) VALUES (?, ?, ?, ?, ?, ?)").run(message.id, message.groupId, message.senderId, message.senderUsername, message.content, message.timestamp);
+      db.prepare("INSERT INTO group_messages (id, group_id, sender_id, sender_username, content, timestamp, reply_to_id, reply_to_content, reply_to_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.groupId, message.senderId, message.senderUsername, message.content, message.timestamp, message.replyToId, message.replyToContent, message.replyToUsername);
     },
     async getRecentGroupMessages(groupId, limit=100) {
-      return (db.prepare("SELECT id, group_id AS groupId, sender_id AS senderId, sender_username AS senderUsername, content, timestamp FROM group_messages WHERE group_id=? ORDER BY timestamp DESC LIMIT ?").all(groupId,limit) as GroupMessage[]).reverse();
+      return (db.prepare("SELECT id, group_id AS groupId, sender_id AS senderId, sender_username AS senderUsername, content, timestamp, reply_to_id AS replyToId, reply_to_content AS replyToContent, reply_to_username AS replyToUsername FROM group_messages WHERE group_id=? ORDER BY timestamp DESC LIMIT ?").all(groupId,limit) as GroupMessage[]).reverse();
     },
     async insertMessage(message) {
       db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null);
@@ -198,7 +202,11 @@ function createPostgresDb(connectionString: string): Db {
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
-  `).then(() => undefined);
+  `).then(async () => {
+    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT");
+    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_content TEXT");
+    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_username TEXT");
+  });
   return {
     ready,
     async createUser(user) {
