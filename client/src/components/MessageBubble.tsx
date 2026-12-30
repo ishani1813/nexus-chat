@@ -17,6 +17,7 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply}:Mess
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
   const reactions = message.reactions || [];
+  const isEmojiOnly = /^[\\p{Extended_Pictographic}\\p{Emoji_Presentation}\\p{Regional_Indicator}\\p{Emoji_Modifier}\\uFE0F\\uFE0E\\u200D\\u20E3\\u{E0020}-\\u{E007F}]+$/u.test(message.content.trim());
   const counts = REACTION_CHOICES.map(emoji=>({
     emoji,
     users:reactions.filter(reaction=>reaction.emoji===emoji),
@@ -26,7 +27,7 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply}:Mess
     <div className="nc-message-body">
       {!grouped&&<div className="nc-message-meta"><span className="nc-message-author">{isMine?"You":message.username}</span><span className="nc-message-time">{formatTime(message.timestamp)}</span></div>}
       {message.replyToId&&<div className="nc-reply-reference">↪ Replying to a message</div>}
-      <div className="nc-message-bubble">{message.content}</div>
+      <div className={`nc-message-bubble ${isEmojiOnly ? "nc-emoji-only" : ""}`} style={isEmojiOnly ? {fontSize: "2.6rem", lineHeight: 1.25, background: "transparent", padding: "2px 4px", boxShadow: "none"} : undefined}>{message.content}</div>
       <button type="button" className="nc-reply-action" onClick={()=>onReply(message)} aria-label="Reply to message">↩ Reply</button>
       <div className="nc-reaction-row">
         {counts.map(({emoji,users})=><button key={emoji} type="button" className={`nc-reaction-chip ${users.some(user=>user.userId===myId)?"active":""}`} title={users.map(user=>user.username).join(", ")} onClick={()=>onReaction(message.id,emoji)}>{emoji} <span>{users.length}</span></button>)}
