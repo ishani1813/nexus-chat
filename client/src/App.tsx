@@ -129,6 +129,12 @@ export default function App() {
       case "group_read":
         if(activeGroup?.id===msg.groupId) setGroupMessages(prev=>prev.map(item=>msg.messageIds.includes(item.id)?{...item,read:true}:item));
         break;
+      case "dm_reaction_update":
+        setDmMessages(prev=>prev.map(m=>m.id===msg.messageId?{...m,reactions:msg.reactions}:m));
+        break;
+      case "group_reaction_update":
+        setGroupMessages(prev=>prev.map(m=>m.id===msg.messageId?{...m,reactions:msg.reactions}:m));
+        break;
       case "dm_read":
         setDmMessages(prev=>prev.map(m=>m.conversationId===msg.conversationId&&msg.messageIds.includes(m.id)?{...m,read:true}:m));
         break;
@@ -149,7 +155,7 @@ export default function App() {
   },[currentRoom,activeDm,activeGroup,myUserId,dmMessages]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,requestGroupInvitations,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,sendDmReaction,sendGroupReaction,requestGroups,requestGroupInvitations,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   markRoomReadRef.current=markRoomMessagesRead;
   markDirectReadRef.current=markDirectMessagesRead;
   markGroupReadRef.current=markGroupMessagesRead;
@@ -216,7 +222,7 @@ export default function App() {
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
     <main className="nc-main">
-      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeGroup?<GroupChatWindow group={activeGroup} messages={groupMessages} myId={myUserId} connState={connState} onSend={(content,replyToId)=>sendGroupMessage(activeGroup.id,content,replyToId)} onBack={()=>setActiveGroup(null)} onDelete={()=>handleDeleteGroup(activeGroup)} onInvite={()=>handleInviteGroup(activeGroup)} onLeave={()=>handleLeaveGroup(activeGroup)} onTransfer={()=>handleTransferGroup(activeGroup)} onRemoveMember={member=>handleRemoveGroupMember(activeGroup,member)} onSetAdmin={member=>handleSetGroupMemberAdmin(activeGroup,member,true)} onSetMember={member=>handleSetGroupMemberAdmin(activeGroup,member,false)} members={groupMembers} onShowMembers={()=>requestGroupMembers(activeGroup.id)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages} myId={myUserId} connState={connState} onSend={(content,replyToId)=>sendDirectMessage(activeDm.id,content,replyToId)} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
+      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeGroup?<GroupChatWindow group={activeGroup} messages={groupMessages} myId={myUserId} connState={connState} onSend={(content,replyToId)=>sendGroupMessage(activeGroup.id,content,replyToId)} onReact={(messageId,emoji)=>sendGroupReaction(activeGroup.id,messageId,emoji)} onBack={()=>setActiveGroup(null)} onDelete={()=>handleDeleteGroup(activeGroup)} onInvite={()=>handleInviteGroup(activeGroup)} onLeave={()=>handleLeaveGroup(activeGroup)} onTransfer={()=>handleTransferGroup(activeGroup)} onRemoveMember={member=>handleRemoveGroupMember(activeGroup,member)} onSetAdmin={member=>handleSetGroupMemberAdmin(activeGroup,member,true)} onSetMember={member=>handleSetGroupMemberAdmin(activeGroup,member,false)} members={groupMembers} onShowMembers={()=>requestGroupMembers(activeGroup.id)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages} myId={myUserId} connState={connState} onSend={(content,replyToId)=>sendDirectMessage(activeDm.id,content,replyToId)} onReact={sendDmReaction} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
     </main>
     <button className="nc-header-action" onClick={()=>setShowMetrics(v=>!v)} title={showMetrics?"Back to chat":"View performance dashboard"} aria-label={showMetrics?"Back to chat":"View performance dashboard"} style={{position:"fixed",right:25,bottom:25,zIndex:60,width:44,height:44,borderRadius:14,background:"linear-gradient(145deg,#a98dff,#7955f5)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",boxShadow:"0 8px 25px rgba(121,85,245,.32)"}}>
       {showMetrics?"✦":"⌁"}
