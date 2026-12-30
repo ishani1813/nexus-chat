@@ -101,4 +101,5 @@ export type ClientMessage =
   | { type: "group_delete"; groupId: string }
   | { type: "group_invite"; groupId: string; memberIds: string[] }
   | { type: "group_leave"; groupId: string }
+  | { type: "group_transfer_admin"; groupId: string; newAdminId: string }
   | { type: "ping" };
