@@ -10,6 +10,8 @@ export type ReactionRecord = { messageId: string; userId: string; username: stri
 export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
 export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
+export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
+export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
 
 export interface Db {
   ready: Promise<void>;
@@ -19,6 +21,12 @@ export interface Db {
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
   getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
+  createGroup(group: { id: string; name: string; description: string; createdBy: string; createdAt: string }, memberIds: string[]): Promise<void>;
+  listGroupsForUser(userId: string): Promise<GroupSummary[]>;
+  isGroupMember(groupId: string, userId: string): Promise<boolean>;
+  getGroup(groupId: string, userId: string): Promise<GroupSummary | undefined>;
+  insertGroupMessage(message: GroupMessage): Promise<void>;
+  getRecentGroupMessages(groupId: string, limit?: number): Promise<GroupMessage[]>;
   insertMessage(message: ChatMessage): Promise<void>;
   getRecentMessages(room: RoomId, limit?: number): Promise<ChatMessage[]>;
   toggleReaction(messageId: string, userId: string, username: string, emoji: string): Promise<boolean>;
@@ -68,6 +76,30 @@ function createSqliteDb(dbPath: string): Db {
     async getRecentDirectMessages(conversationId, limit = 100) {
       return (db.prepare("SELECT id, conversation_id AS conversationId, sender_id AS senderId, sender_username AS senderUsername, recipient_id AS recipientId, content, timestamp FROM direct_messages WHERE conversation_id = ? ORDER BY timestamp DESC LIMIT ?").all(conversationId, limit) as DirectMessage[]).reverse();
     },
+    async createGroup(group, memberIds) {
+      const tx = db.transaction(() => {
+        db.prepare("INSERT INTO groups (id, name, description, created_by, created_at) VALUES (?, ?, ?, ?, ?)").run(group.id, group.name, group.description, group.createdBy, group.createdAt);
+        const add = db.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)");
+        add.run(group.id, group.createdBy, "admin", group.createdAt);
+        for (const userId of [...new Set(memberIds)].filter(id => id !== group.createdBy)) add.run(group.id, userId, "member", group.createdAt);
+      });
+      tx();
+    },
+    async listGroupsForUser(userId) {
+      return db.prepare("SELECT g.id, g.name, g.description, g.created_by AS createdBy, g.created_at AS createdAt, (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id) AS memberCount, gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE gm.user_id=? ORDER BY g.created_at DESC").all(userId) as GroupSummary[];
+    },
+    async isGroupMember(groupId, userId) {
+      return !!db.prepare("SELECT 1 FROM group_members WHERE group_id=? AND user_id=?").get(groupId, userId);
+    },
+    async getGroup(groupId, userId) {
+      return db.prepare("SELECT g.id, g.name, g.description, g.created_by AS createdBy, g.created_at AS createdAt, (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id) AS memberCount, gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=? AND gm.user_id=?").get(groupId, userId) as GroupSummary | undefined;
+    },
+    async insertGroupMessage(message) {
+      db.prepare("INSERT INTO group_messages (id, group_id, sender_id, sender_username, content, timestamp) VALUES (?, ?, ?, ?, ?, ?)").run(message.id, message.groupId, message.senderId, message.senderUsername, message.content, message.timestamp);
+    },
+    async getRecentGroupMessages(groupId, limit=100) {
+      return (db.prepare("SELECT id, group_id AS groupId, sender_id AS senderId, sender_username AS senderUsername, content, timestamp FROM group_messages WHERE group_id=? ORDER BY timestamp DESC LIMIT ?").all(groupId,limit) as GroupMessage[]).reverse();
+    },
     async insertMessage(message) {
       db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null);
     },
@@ -101,6 +133,11 @@ function createPostgresDb(connectionString: string): Db {
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_timestamp ON direct_messages (conversation_id, timestamp);
+    CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS group_members (group_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', joined_at TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
+    CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members (user_id);
+    CREATE TABLE IF NOT EXISTS group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
   `).then(() => undefined);
@@ -127,6 +164,41 @@ function createPostgresDb(connectionString: string): Db {
     async getRecentDirectMessages(conversationId, limit = 100) {
       await ready;
       const result = await pool.query<DirectMessage>('SELECT id, conversation_id AS "conversationId", sender_id AS "senderId", sender_username AS "senderUsername", recipient_id AS "recipientId", content, timestamp FROM direct_messages WHERE conversation_id = $1 ORDER BY timestamp DESC LIMIT $2', [conversationId, limit]);
+      return result.rows.reverse();
+    },
+    async createGroup(group, memberIds) {
+      await ready;
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("INSERT INTO groups (id,name,description,created_by,created_at) VALUES ($1,$2,$3,$4,$5)",[group.id,group.name,group.description,group.createdBy,group.createdAt]);
+        await client.query("INSERT INTO group_members (group_id,user_id,role,joined_at) VALUES ($1,$2,'admin',$3)",[group.id,group.createdBy,group.createdAt]);
+        for (const userId of [...new Set(memberIds)].filter(id=>id!==group.createdBy)) await client.query("INSERT INTO group_members (group_id,user_id,role,joined_at) VALUES ($1,$2,'member',$3) ON CONFLICT DO NOTHING",[group.id,userId,group.createdAt]);
+        await client.query("COMMIT");
+      } catch(error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+    },
+    async listGroupsForUser(userId) {
+      await ready;
+      const result=await pool.query<GroupSummary>('SELECT g.id,g.name,g.description,g.created_by AS "createdBy",g.created_at AS "createdAt",(SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id)::int AS "memberCount",gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE gm.user_id=$1 ORDER BY g.created_at DESC',[userId]);
+      return result.rows;
+    },
+    async isGroupMember(groupId,userId) {
+      await ready;
+      const result=await pool.query("SELECT 1 FROM group_members WHERE group_id=$1 AND user_id=$2",[groupId,userId]);
+      return result.rowCount>0;
+    },
+    async getGroup(groupId,userId) {
+      await ready;
+      const result=await pool.query<GroupSummary>('SELECT g.id,g.name,g.description,g.created_by AS "createdBy",g.created_at AS "createdAt",(SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id)::int AS "memberCount",gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=$1 AND gm.user_id=$2',[groupId,userId]);
+      return result.rows[0];
+    },
+    async insertGroupMessage(message) {
+      await ready;
+      await pool.query("INSERT INTO group_messages (id,group_id,sender_id,sender_username,content,timestamp) VALUES ($1,$2,$3,$4,$5,$6)",[message.id,message.groupId,message.senderId,message.senderUsername,message.content,message.timestamp]);
+    },
+    async getRecentGroupMessages(groupId,limit=100) {
+      await ready;
+      const result=await pool.query<GroupMessage>('SELECT id,group_id AS "groupId",sender_id AS "senderId",sender_username AS "senderUsername",content,timestamp FROM group_messages WHERE group_id=$1 ORDER BY timestamp DESC LIMIT $2',[groupId,limit]);
       return result.rows.reverse();
     },
     async insertMessage(message) {
