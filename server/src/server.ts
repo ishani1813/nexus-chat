@@ -526,6 +526,28 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "group_set_admin": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128 || typeof msg.memberId !== "string" || msg.memberId.length > 128 || typeof msg.isAdmin !== "boolean") {
+          send(ws, { type: "error", message: "Invalid admin role request." }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group || group.createdBy !== session.userId) { send(ws, { type: "error", message: "Only the group owner can change admin roles." }); return; }
+        if (msg.memberId === session.userId) { send(ws, { type: "error", message: "The owner already has full admin permissions." }); return; }
+        const target = (await db.listGroupMembers(group.id)).find(member => member.id === msg.memberId);
+        if (!target) { send(ws, { type: "error", message: "That user is not a member of this group." }); return; }
+        if (target.role === (msg.isAdmin ? "admin" : "member")) { send(ws, { type: "error", message: "That member already has this role." }); return; }
+        const changed = await db.setGroupMemberAdmin(group.id, target.id, msg.isAdmin);
+        if (!changed) { send(ws, { type: "error", message: "Could not update the member role." }); return; }
+        for (const recipientSession of sessions.values()) {
+          if (await db.isGroupMember(group.id, recipientSession.userId)) {
+            send(recipientSession.ws, { type: "groups_list", groups: await db.listGroupsForUser(recipientSession.userId) });
+            send(recipientSession.ws, { type: "group_members", groupId: group.id, members: await db.listGroupMembers(group.id) });
+          }
+        }
+        break;
+      }
+
       case "group_remove_member": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         if (typeof msg.groupId !== "string" || msg.groupId.length > 128 ||
