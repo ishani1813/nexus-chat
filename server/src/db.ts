@@ -176,10 +176,10 @@ function createSqliteDb(dbPath: string): Db {
     async markGroupMessageDelivered(messageId) { db.prepare("UPDATE group_messages SET delivered=1 WHERE id=?").run(messageId); },
     async markGroupMessagesRead(groupId, readerId, messageIds) { const ids: string[] = []; const update = db.prepare("UPDATE group_messages SET read=1 WHERE id=? AND group_id=? AND sender_id<>?"); for (const id of messageIds) { const result = update.run(id, groupId, readerId); if (result.changes) ids.push(id); } return ids; },
     async insertMessage(message) {
-      db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null);
+      db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id, delivered, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null, message.delivered ? 1 : 0, message.read ? 1 : 0);
     },
     async getRecentMessages(room, limit = 100) {
-      const rows = db.prepare(`SELECT id, client_msg_id as clientMsgId, user_id as userId, username, room, content, timestamp, reply_to_id as replyToId FROM messages WHERE room = ? ORDER BY timestamp DESC LIMIT ?`).all(room, limit) as ChatMessage[];
+      const rows = db.prepare(`SELECT id, client_msg_id as clientMsgId, user_id as userId, username, room, content, timestamp, reply_to_id as replyToId, delivered, read FROM messages WHERE room = ? ORDER BY timestamp DESC LIMIT ?`).all(room, limit) as ChatMessage[];
       return rows.reverse();
     },
     async toggleReaction(messageId, userId, username, emoji) {
