@@ -21,6 +21,8 @@ export interface ChatMessage {
   reactions?: MessageReaction[];
 }
 
+export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; }
+
 export interface UserSummary {
   id: string;
   username: string;
@@ -69,6 +71,9 @@ export type ServerMessage =
   | { type: "user_joined"; userId: string; username: string; users: UserSummary[] }
   | { type: "user_left"; userId: string; username: string; users: UserSummary[] }
   | { type: "pong"; serverTime: number; metrics: Metrics }
+  | { type: "dm_users"; users: Array<{ id: string; username: string }> }
+  | { type: "dm_history"; user: { id: string; username: string }; messages: DirectMessage[] }
+  | { type: "dm_message"; message: DirectMessage }
   | { type: "error"; message: string };
 
 // ── Messages the client sends to the server ───────────────────────────────────
@@ -77,4 +82,7 @@ export type ClientMessage =
   | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
   | { type: "typing"; isTyping: boolean }
   | { type: "switch_room"; room: RoomId }
+  | { type: "dm_users" }
+  | { type: "dm_open"; targetUserId: string }
+  | { type: "dm_send"; targetUserId: string; content: string }
   | { type: "ping" };
