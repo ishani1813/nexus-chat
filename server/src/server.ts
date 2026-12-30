@@ -674,7 +674,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const message = {
           id: uuidv4(), groupId, senderId: session.userId,
           senderUsername: session.username, content: content.trim(),
-          timestamp: new Date().toISOString(), replyToId, replyToContent, replyToUsername,
+          timestamp: new Date().toISOString(), replyToId, replyToContent, replyToUsername, delivered: false,
         };
         try {
           await db.insertGroupMessage(message);
