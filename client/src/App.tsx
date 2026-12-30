@@ -7,7 +7,7 @@ import { DirectMessageWindow } from "./components/DirectMessageWindow";
 import { GroupChatWindow } from "./components/GroupChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
-import type { ChatMessage, DirectMessage, GroupMember, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import type { ChatMessage, DirectMessage, GroupInvitation, GroupMember, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
 import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 
@@ -29,6 +29,7 @@ export default function App() {
   const [activeDm,setActiveDm] = useState<{id:string;username:string}|null>(null);
   const [dmMessages,setDmMessages] = useState<DirectMessage[]>([]);
   const [groups,setGroups] = useState<GroupSummary[]>([]);
+  const [groupInvitations,setGroupInvitations] = useState<GroupInvitation[]>([]);
   const [activeGroup,setActiveGroup] = useState<GroupSummary|null>(null);
   const [groupMessages,setGroupMessages] = useState<GroupMessage[]>([]);
   const [groupMembers,setGroupMembers] = useState<GroupMember[]>([]);
@@ -74,6 +75,9 @@ export default function App() {
       case "dm_history":
         if(activeDm?.id===msg.user.id) setDmMessages(msg.messages);
         break;
+      case "group_invitations":
+        setGroupInvitations(msg.invitations);
+        break;
       case "groups_list":
         setGroups(msg.groups);
         setActiveGroup(current => current ? (msg.groups.find(g => g.id === current.id) ?? null) : null);
@@ -116,13 +120,14 @@ export default function App() {
   },[currentRoom,activeDm,activeGroup,myUserId]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,createGroup,openGroup,requestGroupMembers,sendGroupMessage,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
-  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();}},[phase,connState,requestDmUsers,requestGroups]);
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,requestGroupInvitations,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();}},[phase,connState,requestDmUsers,requestGroups]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
   const handleOpenGroup=useCallback((group:GroupSummary)=>{setActiveGroup(group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);openGroup(group.id);requestGroupMembers(group.id);},[openGroup,requestGroupMembers]);
   const handleDeleteGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Delete "${group.name}" and all its messages? This cannot be undone.`))return;if(!deleteGroup(group.id))setErrorBanner("Not connected. Please try again.");},[deleteGroup]);
   const handleInviteGroup=useCallback((group:GroupSummary)=>{const names=window.prompt("Enter usernames to invite, separated by commas:");if(!names)return;const selected=names.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);const memberIds=dmUsers.filter(u=>selected.includes(u.username.toLowerCase())).map(u=>u.id);const missing=selected.filter(n=>!dmUsers.some(u=>u.username.toLowerCase()===n));if(missing.length){setErrorBanner("Unknown usernames: "+missing.join(", "));return;}if(!memberIds.length){setErrorBanner("Enter at least one valid username.");return;}if(!inviteToGroup(group.id,memberIds))setErrorBanner("Not connected. Please try again.");},[dmUsers,inviteToGroup]);
+  const handleRespondGroupInvitation=useCallback((invitation:GroupInvitation,accept:boolean)=>{if(!respondToGroupInvitation(invitation.id,accept))setErrorBanner("Not connected. Please try again.");},[respondToGroupInvitation]);
   const handleLeaveGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Leave "${group.name}"?`))return;if(!leaveGroup(group.id))setErrorBanner("Not connected. Please try again.");},[leaveGroup]);
   const handleSetGroupMemberAdmin=useCallback((group:GroupSummary,member:GroupMember,isAdmin:boolean)=>{if(!window.confirm(`${isAdmin?"Promote":"Demote"} ${member.username} ${isAdmin?"to admin":"to regular member"} in "${group.name}"?`))return;if(!setGroupMemberAdmin(group.id,member.id,isAdmin))setErrorBanner("Not connected. Please try again.");},[setGroupMemberAdmin]);
   const handleRemoveGroupMember=useCallback((group:GroupSummary,member:GroupMember)=>{if(!window.confirm(`Remove ${member.username} from "${group.name}"?`))return;if(!removeGroupMember(group.id,member.id))setErrorBanner("Not connected. Please try again.");},[removeGroupMember]);
@@ -159,7 +164,7 @@ export default function App() {
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} invitations={groupInvitations} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
