@@ -222,6 +222,9 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
     (messageId: string, emoji: string) => rawSend({ type: "reaction", messageId, emoji }),
     [rawSend]
   );
+  const requestDmUsers = useCallback(() => rawSend({ type: "dm_users" }), [rawSend]);
+  const openDm = useCallback((targetUserId: string) => rawSend({ type: "dm_open", targetUserId }), [rawSend]);
+  const sendDirectMessage = useCallback((targetUserId: string, content: string) => rawSend({ type: "dm_send", targetUserId, content }), [rawSend]);
 
-  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, sendReaction, logout };
+  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, logout };
 }
