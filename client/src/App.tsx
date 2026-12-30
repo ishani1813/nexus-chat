@@ -62,7 +62,7 @@ export default function App() {
         setMessages(prev=>prev.map(m=>m.id===msg.messageId?{...m,reactions:msg.reactions}:m));
         break;
       case "message_ack":
-        setMessages(prev=>prev.map(m=>m.clientMsgId===msg.clientMsgId?{...m,id:msg.serverId,deliveryStatus:msg.delivered>0?"delivered" as const:"sent" as const}:m));break;
+        setMessages(prev=>prev.map(m=>m.clientMsgId===msg.clientMsgId?{...m,id:msg.serverId,deliveryStatus:m.read?"read":msg.delivered>0?"delivered":"sent"}:m));break;
       case "user_joined":
         setUsers(msg.users||[]);setMessages(prev=>[...prev,{id:`sys_${Date.now()}`,type:"system",userId:msg.userId,username:msg.username,room:currentRoom,content:`${msg.username} joined the room`,timestamp:new Date().toISOString()}]);break;
       case "user_left":
