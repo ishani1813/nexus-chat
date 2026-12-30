@@ -23,6 +23,7 @@ export interface Db {
   listGroupsForUser(userId: string): Promise<GroupSummary[]>;
   isGroupMember(groupId: string, userId: string): Promise<boolean>;
   getGroup(groupId: string, userId: string): Promise<GroupSummary | undefined>;
+  deleteGroup(groupId: string): Promise<void>;
   insertGroupMessage(message: GroupMessage): Promise<void>;
   getRecentGroupMessages(groupId: string, limit?: number): Promise<GroupMessage[]>;
   insertMessage(message: ChatMessage): Promise<void>;
@@ -90,6 +91,14 @@ function createSqliteDb(dbPath: string): Db {
     },
     async getGroup(groupId, userId) {
       return db.prepare("SELECT g.id, g.name, g.description, g.created_by AS createdBy, g.created_at AS createdAt, (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id) AS memberCount, gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=? AND gm.user_id=?").get(groupId, userId) as GroupSummary | undefined;
+    },
+    async deleteGroup(groupId) {
+      const tx = db.transaction(() => {
+        db.prepare("DELETE FROM group_messages WHERE group_id = ?").run(groupId);
+        db.prepare("DELETE FROM group_members WHERE group_id = ?").run(groupId);
+        db.prepare("DELETE FROM groups WHERE id = ?").run(groupId);
+      });
+      tx();
     },
     async insertGroupMessage(message) {
       db.prepare("INSERT INTO group_messages (id, group_id, sender_id, sender_username, content, timestamp) VALUES (?, ?, ?, ?, ?, ?)").run(message.id, message.groupId, message.senderId, message.senderUsername, message.content, message.timestamp);
@@ -188,6 +197,18 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const result=await pool.query<GroupSummary>('SELECT g.id,g.name,g.description,g.created_by AS "createdBy",g.created_at AS "createdAt",(SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id)::int AS "memberCount",gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=$1 AND gm.user_id=$2',[groupId,userId]);
       return result.rows[0];
+    },
+    async deleteGroup(groupId) {
+      await ready;
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("DELETE FROM group_messages WHERE group_id = $1", [groupId]);
+        await client.query("DELETE FROM group_members WHERE group_id = $1", [groupId]);
+        await client.query("DELETE FROM groups WHERE id = $1", [groupId]);
+        await client.query("COMMIT");
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+      finally { client.release(); }
     },
     async insertGroupMessage(message) {
       await ready;
