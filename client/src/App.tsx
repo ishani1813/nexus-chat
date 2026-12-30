@@ -43,16 +43,21 @@ export default function App() {
     switch(msg.type){
       case "joined":
         setCurrentRoom(msg.room);setUsers(msg.users||[]);
-        setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:"delivered" as const})));
+        setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read" as any:m.delivered?"delivered" as const:"sent" as const})));
         setTypingUsers([]);if(msg.metrics)setMetrics(msg.metrics);setPhase("chat");break;
       case "room_switched":
         setCurrentRoom(msg.room);setUsers(msg.users||[]);
         setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:"delivered" as const})));
         setTypingUsers([]);break;
       case "message": {
-        const incoming:ChatMessage={...msg.message,deliveryStatus:"delivered"};
-        setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);break;
+        const incoming:ChatMessage={...msg.message,deliveryStatus:msg.message.read?"read" as any:msg.message.delivered?"delivered":"delivered"};
+        setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
+        if(incoming.userId!==myUserId) markRoomMessagesRead(incoming.room,[incoming.id]);
+        break;
       }
+      case "room_read":
+        if(currentRoom===msg.room) setMessages(prev=>prev.map(m=>msg.messageIds.includes(m.id)?{...m,deliveryStatus:"read" as any,read:true}:m));
+        break;
       case "reaction_update":
         setMessages(prev=>prev.map(m=>m.id===msg.messageId?{...m,reactions:msg.reactions}:m));
         break;
@@ -73,7 +78,7 @@ export default function App() {
         setDmUsers(msg.users);
         break;
       case "dm_history":
-        if(activeDm?.id===msg.user.id) setDmMessages(msg.messages);
+        if(activeDm?.id===msg.user.id) { setDmMessages(msg.messages); const ids=msg.messages.filter(m=>m.senderId!==myUserId).map(m=>m.id); if(ids.length) markDirectMessagesRead(msg.messages[0]?.conversationId??"",ids); }
         break;
       case "group_invitations":
         setGroupInvitations(msg.invitations);
@@ -112,10 +117,14 @@ export default function App() {
       case "group_read":
         if(activeGroup?.id===msg.groupId) setGroupMessages(prev=>prev.map(item=>msg.messageIds.includes(item.id)?{...item,read:true}:item));
         break;
+      case "dm_read":
+        if(activeDm && dmMessages.some(m=>m.conversationId===msg.conversationId)) setDmMessages(prev=>prev.map(m=>msg.messageIds.includes(m.id)?{...m,read:true}:m));
+        break;
       case "dm_message": {
         const m=msg.message;
         if(activeDm && myUserId && ((m.senderId===myUserId && m.recipientId===activeDm.id)||(m.senderId===activeDm.id && m.recipientId===myUserId))) {
           setDmMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
+          if(m.senderId!==myUserId) markDirectMessagesRead(m.conversationId,[m.id]);
         }
         break;
       }
@@ -123,10 +132,10 @@ export default function App() {
         clearTimeout(errorTimer.current);setErrorBanner(msg.message);errorTimer.current=setTimeout(()=>setErrorBanner(null),4000);break;
       default:break;
     }
-  },[currentRoom,activeDm,activeGroup,myUserId]);
+  },[currentRoom,activeDm,activeGroup,myUserId,dmMessages,markRoomMessagesRead,markDirectMessagesRead,markGroupMessagesRead]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,requestGroupInvitations,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,requestGroupInvitations,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();}},[phase,connState,requestDmUsers,requestGroups]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
