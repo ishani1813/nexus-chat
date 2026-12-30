@@ -3,8 +3,8 @@ import { formatTime, shouldGroup } from "../utils/helpers";
 import type { ChatMessage, DeliveryStatus } from "../types";
 
 const DELIVERY_MAP:Record<DeliveryStatus,{icon:string;color:string}> = {
-  sending:{icon:"◌",color:"#b9a5ff"},sent:{icon:"✓",color:"#b9a5ff"},
-  delivered:{icon:"✓✓",color:"#55d6a2"},failed:{icon:"!",color:"#ff7185"}
+  sending:{icon:"◌",color:"#999999"},sent:{icon:"✓",color:"#999999"},
+  delivered:{icon:"✓✓",color:"#999999"},read:{icon:"✓✓",color:"#22c55e"},failed:{icon:"!",color:"#ff7185"}
 };
 const REACTION_CHOICES = ["👍","❤️","😂","🎉","😮","😢"];
 function DeliveryBadge({status}:{status?:DeliveryStatus}) {
