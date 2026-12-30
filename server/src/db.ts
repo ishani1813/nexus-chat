@@ -7,12 +7,16 @@ import type { RoomId, ChatMessage } from "./types";
 const DB_PATH = process.env.NEXUS_DB_PATH || path.join(__dirname, "..", "data", "nexus-chat.db");
 type UserRow = { id: string; username: string; password_hash: string };
 export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
+export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string };
 
 export interface Db {
   ready: Promise<void>;
   raw?: Database.Database;
   createUser(user: { id: string; username: string; passwordHash: string }): Promise<void>;
   findUserByUsername(username: string): Promise<UserRow | undefined>;
+  listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
+  insertDirectMessage(message: DirectMessage): Promise<void>;
+  getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
   insertMessage(message: ChatMessage): Promise<void>;
   getRecentMessages(room: RoomId, limit?: number): Promise<ChatMessage[]>;
   toggleReaction(messageId: string, userId: string, username: string, emoji: string): Promise<boolean>;
@@ -30,6 +34,10 @@ function createSqliteDb(dbPath: string): Db {
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT;
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
+    CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_timestamp ON direct_messages (conversation_id, timestamp);
+    CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_timestamp ON direct_messages (conversation_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
   `);
@@ -45,6 +53,29 @@ function createSqliteDb(dbPath: string): Db {
     },
     async findUserByUsername(username) {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
+    },
+    async listUsers(excludeUserId) {
+      return db.prepare("SELECT id, username FROM users WHERE id <> ? ORDER BY username").all(excludeUserId) as Array<{ id: string; username: string }>;
+    },
+    async insertDirectMessage(message) {
+      db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp);
+    },
+    async getRecentDirectMessages(conversationId, limit = 100) {
+      return (db.prepare("SELECT id, conversation_id AS conversationId, sender_id AS senderId, sender_username AS senderUsername, recipient_id AS recipientId, content, timestamp FROM direct_messages WHERE conversation_id = ? ORDER BY timestamp DESC LIMIT ?").all(conversationId, limit) as DirectMessage[]).reverse();
+    },
+    async listUsers(excludeUserId) {
+      await ready;
+      const result = await pool.query<{ id: string; username: string }>("SELECT id, username FROM users WHERE id <> $1 ORDER BY username", [excludeUserId]);
+      return result.rows;
+    },
+    async insertDirectMessage(message) {
+      await ready;
+      await pool.query("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp) VALUES ($1, $2, $3, $4, $5, $6, $7)", [message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp]);
+    },
+    async getRecentDirectMessages(conversationId, limit = 100) {
+      await ready;
+      const result = await pool.query<DirectMessage>('SELECT id, conversation_id AS "conversationId", sender_id AS "senderId", sender_username AS "senderUsername", recipient_id AS "recipientId", content, timestamp FROM direct_messages WHERE conversation_id = $1 ORDER BY timestamp DESC LIMIT $2', [conversationId, limit]);
+      return result.rows.reverse();
     },
     async insertMessage(message) {
       db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null);
