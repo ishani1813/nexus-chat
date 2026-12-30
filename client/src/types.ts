@@ -81,6 +81,7 @@ export type ServerMessage =
   | { type: "group_created"; group: GroupSummary }
   | { type: "group_history"; group: GroupSummary; messages: GroupMessage[] }
   | { type: "group_message"; message: GroupMessage }
+  | { type: "group_deleted"; groupId: string }
   | { type: "error"; message: string };
 
 // ── Messages the client sends to the server ───────────────────────────────────
@@ -96,4 +97,5 @@ export type ClientMessage =
   | { type: "group_create"; name: string; memberIds: string[] }
   | { type: "group_open"; groupId: string }
   | { type: "group_send"; groupId: string; content: string }
+  | { type: "group_delete"; groupId: string }
   | { type: "ping" };
