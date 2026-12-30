@@ -59,8 +59,8 @@ export default function App() {
         setTypingUsers([]);break;
       case "message": {
         const incoming:ChatMessage={...msg.message,deliveryStatus:msg.message.read?"read":msg.message.delivered?"delivered":"delivered"};
-        if(incoming.room===currentRoom) setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
-        if(incoming.userId!==myUserId){ if(incoming.room===currentRoom) markRoomReadRef.current(incoming.room,[incoming.id]); else changeUnread(`room:${incoming.room}`,1); }
+        if(incoming.room===currentRoom && !activeDm && !activeGroup) setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
+        if(incoming.userId!==myUserId){ if(incoming.room===currentRoom && !activeDm && !activeGroup) markRoomReadRef.current(incoming.room,[incoming.id]); else changeUnread(`room:${incoming.room}`,1); }
         break;
       }
       case "room_read":
