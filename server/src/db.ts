@@ -316,11 +316,11 @@ function createPostgresDb(connectionString: string): Db {
     },
     async insertGroupMessage(message) {
       await ready;
-      await pool.query("INSERT INTO group_messages (id,group_id,sender_id,sender_username,content,timestamp) VALUES ($1,$2,$3,$4,$5,$6)",[message.id,message.groupId,message.senderId,message.senderUsername,message.content,message.timestamp]);
+      await pool.query("INSERT INTO group_messages (id,group_id,sender_id,sender_username,content,timestamp,reply_to_id,reply_to_content,reply_to_username) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",[message.id,message.groupId,message.senderId,message.senderUsername,message.content,message.timestamp,message.replyToId,message.replyToContent,message.replyToUsername]);
     },
     async getRecentGroupMessages(groupId,limit=100) {
       await ready;
-      const result=await pool.query<GroupMessage>('SELECT id,group_id AS "groupId",sender_id AS "senderId",sender_username AS "senderUsername",content,timestamp FROM group_messages WHERE group_id=$1 ORDER BY timestamp DESC LIMIT $2',[groupId,limit]);
+      const result=await pool.query<GroupMessage>('SELECT id,group_id AS "groupId",sender_id AS "senderId",sender_username AS "senderUsername",content,timestamp,reply_to_id AS "replyToId",reply_to_content AS "replyToContent",reply_to_username AS "replyToUsername" FROM group_messages WHERE group_id=$1 ORDER BY timestamp DESC LIMIT $2',[groupId,limit]);
       return result.rows.reverse();
     },
     async insertMessage(message) {
