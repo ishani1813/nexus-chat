@@ -11,6 +11,7 @@ export type DirectMessage = { id: string; conversationId: string; senderId: stri
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
 export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string };
 export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
+export type GroupInvitation = { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string };
 
 export interface Db {
   ready: Promise<void>;
@@ -30,6 +31,9 @@ export interface Db {
   removeGroupMember(groupId: string, userId: string): Promise<void>;
   transferGroupAdmin(groupId: string, currentAdminId: string, newAdminId: string): Promise<boolean>;
   setGroupMemberAdmin(groupId: string, userId: string, isAdmin: boolean): Promise<boolean>;
+  createGroupInvitations(groupId: string, inviterId: string, memberIds: string[]): Promise<void>;
+  listGroupInvitations(userId: string): Promise<GroupInvitation[]>;
+  respondToGroupInvitation(invitationId: string, userId: string, accept: boolean): Promise<string | undefined>;
   insertGroupMessage(message: GroupMessage): Promise<void>;
   getRecentGroupMessages(groupId: string, limit?: number): Promise<GroupMessage[]>;
   insertMessage(message: ChatMessage): Promise<void>;
@@ -53,6 +57,9 @@ function createSqliteDb(dbPath: string): Db {
     CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS group_members (group_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', joined_at TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
     CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members (user_id);
+    CREATE TABLE IF NOT EXISTS group_invitations (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, inviter_id TEXT NOT NULL, invitee_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, UNIQUE(group_id, invitee_id));
+    CREATE INDEX IF NOT EXISTS idx_group_invitations_invitee ON group_invitations (invitee_id, status);
+
     CREATE TABLE IF NOT EXISTS group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
@@ -124,6 +131,16 @@ function createSqliteDb(dbPath: string): Db {
     async setGroupMemberAdmin(groupId,userId,isAdmin) {
       const result = db.prepare("UPDATE group_members SET role=? WHERE group_id=? AND user_id=? AND user_id != (SELECT created_by FROM groups WHERE id=?)").run(isAdmin?"admin":"member",groupId,userId,groupId);
       return result.changes === 1;
+    },
+    async createGroupInvitations(groupId,inviterId,memberIds) {
+      const add=db.prepare("INSERT INTO group_invitations (id,group_id,inviter_id,invitee_id,status,created_at) VALUES (?,?,?,?, 'pending',?) ON CONFLICT(group_id,invitee_id) DO NOTHING");
+      const tx=db.transaction(()=>{for(const userId of [...new Set(memberIds)]) add.run(require("crypto").randomUUID(),groupId,inviterId,userId,new Date().toISOString());});tx();
+    },
+    async listGroupInvitations(userId) {
+      return db.prepare("SELECT i.id,i.group_id AS groupId,g.name AS groupName,i.inviter_id AS inviterId,u.username AS inviterUsername,i.created_at AS createdAt FROM group_invitations i JOIN groups g ON g.id=i.group_id JOIN users u ON u.id=i.inviter_id WHERE i.invitee_id=? AND i.status='pending' ORDER BY i.created_at DESC").all(userId) as GroupInvitation[];
+    },
+    async respondToGroupInvitation(invitationId,userId,accept) {
+      const tx=db.transaction(()=>{const row=db.prepare("SELECT group_id AS groupId FROM group_invitations WHERE id=? AND invitee_id=? AND status='pending'").get(invitationId,userId) as {groupId:string}|undefined;if(!row)return undefined;db.prepare("UPDATE group_invitations SET status=? WHERE id=?").run(accept?"accepted":"declined",invitationId);if(accept)db.prepare("INSERT OR IGNORE INTO group_members (group_id,user_id,role,joined_at) VALUES (?,?,'member',?)").run(row.groupId,userId,new Date().toISOString());return row.groupId;});return tx();
     },
     async deleteGroup(groupId) {
       const tx = db.transaction(() => {
@@ -265,6 +282,15 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const result = await pool.query("UPDATE group_members SET role=$1 WHERE group_id=$2 AND user_id=$3 AND user_id <> (SELECT created_by FROM groups WHERE id=$2)",[isAdmin?"admin":"member",groupId,userId]);
       return (result.rowCount ?? 0) === 1;
+    },
+    async createGroupInvitations(groupId,inviterId,memberIds) {
+      await ready;for(const userId of [...new Set(memberIds)])await pool.query("INSERT INTO group_invitations (id,group_id,inviter_id,invitee_id,status,created_at) VALUES ($1,$2,$3,$4,'pending',$5) ON CONFLICT (group_id,invitee_id) DO NOTHING",[require("crypto").randomUUID(),groupId,inviterId,userId,new Date().toISOString()]);
+    },
+    async listGroupInvitations(userId) {
+      await ready;const result=await pool.query<GroupInvitation>('SELECT i.id,i.group_id AS "groupId",g.name AS "groupName",i.inviter_id AS "inviterId",u.username AS "inviterUsername",i.created_at AS "createdAt" FROM group_invitations i JOIN groups g ON g.id=i.group_id JOIN users u ON u.id=i.inviter_id WHERE i.invitee_id=$1 AND i.status=\'pending\' ORDER BY i.created_at DESC',[userId]);return result.rows;
+    },
+    async respondToGroupInvitation(invitationId,userId,accept) {
+      await ready;const client=await pool.connect();try{await client.query("BEGIN");const result=await client.query<{group_id:string}>("SELECT group_id FROM group_invitations WHERE id=$1 AND invitee_id=$2 AND status='pending' FOR UPDATE",[invitationId,userId]);if(!result.rows[0]){await client.query("ROLLBACK");return undefined;}const groupId=result.rows[0].group_id;await client.query("UPDATE group_invitations SET status=$1 WHERE id=$2",[accept?"accepted":"declined",invitationId]);if(accept)await client.query("INSERT INTO group_members (group_id,user_id,role,joined_at) VALUES ($1,$2,'member',$3) ON CONFLICT DO NOTHING",[groupId,userId,new Date().toISOString()]);await client.query("COMMIT");return groupId;}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
     },
     async deleteGroup(groupId) {
       await ready;
