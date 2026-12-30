@@ -450,6 +450,85 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      // GROUP CHATS ────────────────────────────────────────────────────────────
+      case "groups_list": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        send(ws, { type: "groups_list", groups: await db.listGroupsForUser(session.userId) });
+        break;
+      }
+
+      case "group_create": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const name = typeof msg.name === "string" ? msg.name.trim() : "";
+        if (!name || name.length > 80 || !Array.isArray(msg.memberIds) || msg.memberIds.length > 49 ||
+            msg.memberIds.some(id => typeof id !== "string" || id.length > 128)) {
+          send(ws, { type: "error", message: "Invalid group name or members (maximum 50 members)." }); return;
+        }
+        const availableUsers = await db.listUsers(session.userId);
+        const validIds = new Set(availableUsers.map(user => user.id));
+        if (msg.memberIds.some(id => !validIds.has(id))) {
+          send(ws, { type: "error", message: "One or more selected users do not exist." }); return;
+        }
+        const group = {
+          id: uuidv4(), name, description: "",
+          createdBy: session.userId, createdAt: new Date().toISOString(),
+        };
+        try {
+          await db.createGroup(group, msg.memberIds);
+          const summary = await db.getGroup(group.id, session.userId);
+          if (!summary) throw new Error("Created group could not be loaded");
+          send(ws, { type: "group_created", group: summary });
+        } catch (err) {
+          console.error("[db] group creation failed:", err);
+          send(ws, { type: "error", message: "Could not create group. Please try again." });
+        }
+        break;
+      }
+
+      case "group_open": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128) {
+          send(ws, { type: "error", message: "Invalid group" }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group) { send(ws, { type: "error", message: "Group not found or access denied." }); return; }
+        send(ws, { type: "group_history", group, messages: await db.getRecentGroupMessages(group.id, MAX_HISTORY) });
+        break;
+      }
+
+      case "group_send": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const { groupId, content } = msg;
+        if (typeof groupId !== "string" || groupId.length > 128 || typeof content !== "string" ||
+            !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
+          send(ws, { type: "error", message: "Invalid group message." }); return;
+        }
+        if (isRateLimited(socketId)) {
+          send(ws, { type: "error", message: "You're sending messages too fast. Slow down a bit." }); return;
+        }
+        if (!await db.isGroupMember(groupId, session.userId)) {
+          send(ws, { type: "error", message: "Group not found or access denied." }); return;
+        }
+        const message = {
+          id: uuidv4(), groupId, senderId: session.userId,
+          senderUsername: session.username, content: content.trim(),
+          timestamp: new Date().toISOString(),
+        };
+        try {
+          await db.insertGroupMessage(message);
+        } catch (err) {
+          console.error("[db] group message persistence failed:", err);
+          send(ws, { type: "error", message: "Group message could not be saved." }); return;
+        }
+        metrics.totalMessages++;
+        for (const recipientSession of sessions.values()) {
+          if (await db.isGroupMember(groupId, recipientSession.userId)) {
+            send(recipientSession.ws, { type: "group_message", message });
+          }
+        }
+        break;
+      }
+
       // REACTION ───────────────────────────────────────────────────────────────
       case "reaction": {
         if (!session) {
