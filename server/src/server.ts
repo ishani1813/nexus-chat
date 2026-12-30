@@ -309,13 +309,11 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         rooms.get(room)!.add(socketId);
 
         const roomHistory = await db.getRecentMessages(room, MAX_HISTORY);
-        const roomReadIds = await db.markRoomMessagesRead(room, authUser.id, roomHistory.map(message=>message.id));
-        if(roomReadIds.length) for(const recipientSession of sessions.values()) if(recipientSession.room===room) send(recipientSession.ws,{type:"room_read",room,messageIds:roomReadIds,readerId:authUser.id});
         send(ws, {
           type: "joined",
           room,
           username,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, read: roomReadIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
@@ -802,12 +800,10 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         rooms.get(newRoom)!.add(socketId);
 
         const roomHistory = await db.getRecentMessages(newRoom, MAX_HISTORY);
-        const roomReadIds = await db.markRoomMessagesRead(newRoom, session.userId, roomHistory.map(message=>message.id));
-        if(roomReadIds.length) for(const recipientSession of sessions.values()) if(recipientSession.room===newRoom) send(recipientSession.ws,{type:"room_read",room:newRoom,messageIds:roomReadIds,readerId:session.userId});
         send(ws, {
           type: "room_switched",
           room: newRoom,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, read: roomReadIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(newRoom),
         });
 
