@@ -168,7 +168,7 @@ export default function App() {
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
-        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} invitations={groupInvitations} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
