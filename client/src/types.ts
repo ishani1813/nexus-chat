@@ -24,7 +24,7 @@ export interface ChatMessage {
 export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; }
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
-export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; }
+export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; }
 export interface GroupMember { id: string; username: string; role: "admin" | "member"; joinedAt: string; }
 export interface GroupInvitation { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string; }
 
