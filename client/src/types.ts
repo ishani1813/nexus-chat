@@ -107,6 +107,8 @@ export type ClientMessage =
   | { type: "dm_users" }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string; replyToId?: string | null }
+  | { type: "dm_reaction"; messageId: string; emoji: string }
+  | { type: "group_reaction"; groupId: string; messageId: string; emoji: string }
   | { type: "dm_read"; conversationId: string; messageIds: string[] }
   | { type: "groups_list" }
   | { type: "group_create"; name: string; memberIds: string[] }
