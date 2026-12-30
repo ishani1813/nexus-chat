@@ -451,11 +451,12 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
         const conversationId = getConversationId(session.userId, target.id);
         const targetSessions = [...sessions.values()].filter(item=>item.userId===target.id && item.ws.readyState===WebSocket.OPEN);
-        const isRead = targetSessions.some(item=>item.activeDmUserId===session.userId);
+        // A connected recipient means delivered, not read. Read is acknowledged
+        // separately by the recipient client only while the conversation is visible.
         const message = {
           id: uuidv4(), conversationId,
           senderId: session.userId, senderUsername: session.username, recipientId: target.id,
-          content: content.trim(), timestamp: new Date().toISOString(), delivered: targetSessions.length>0, read: isRead,
+          content: content.trim(), timestamp: new Date().toISOString(), delivered: targetSessions.length>0, read: false,
         };
         try { await db.insertDirectMessage(message); }
         catch (err) { console.error("[db] direct message persistence failed:", err); send(ws, { type: "error", message: "Private message could not be saved." }); return; }
@@ -463,7 +464,6 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         for (const recipientSession of sessions.values()) {
           if (recipientSession.userId === session.userId || recipientSession.userId === target.id) send(recipientSession.ws, { type: "dm_message", message });
         }
-        if(isRead) for(const senderSession of sessions.values()) if(senderSession.userId===session.userId) send(senderSession.ws,{type:"dm_read",conversationId,messageIds:[message.id],readerId:target.id});
         break;
       }
 
