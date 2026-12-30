@@ -43,14 +43,14 @@ export default function App() {
     switch(msg.type){
       case "joined":
         setCurrentRoom(msg.room);setUsers(msg.users||[]);
-        setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read" as any:m.delivered?"delivered" as const:"sent" as const})));
+        setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read":m.delivered?"delivered":"sent"})));
         setTypingUsers([]);if(msg.metrics)setMetrics(msg.metrics);setPhase("chat");break;
       case "room_switched":
         setCurrentRoom(msg.room);setUsers(msg.users||[]);
-        setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:"delivered" as const})));
+        setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read":m.delivered?"delivered":"sent"})));
         setTypingUsers([]);break;
       case "message": {
-        const incoming:ChatMessage={...msg.message,deliveryStatus:msg.message.read?"read" as any:msg.message.delivered?"delivered":"delivered"};
+        const incoming:ChatMessage={...msg.message,deliveryStatus:msg.message.read?"read":msg.message.delivered?"delivered":"delivered"};
         setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
         if(incoming.userId!==myUserId) markRoomMessagesRead(incoming.room,[incoming.id]);
         break;
@@ -118,7 +118,7 @@ export default function App() {
         if(activeGroup?.id===msg.groupId) setGroupMessages(prev=>prev.map(item=>msg.messageIds.includes(item.id)?{...item,read:true}:item));
         break;
       case "dm_read":
-        if(activeDm && dmMessages.some(m=>m.conversationId===msg.conversationId)) setDmMessages(prev=>prev.map(m=>msg.messageIds.includes(m.id)?{...m,read:true}:m));
+        setDmMessages(prev=>prev.map(m=>m.conversationId===msg.conversationId&&msg.messageIds.includes(m.id)?{...m,read:true}:m));
         break;
       case "dm_message": {
         const m=msg.message;
