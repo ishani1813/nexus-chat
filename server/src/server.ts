@@ -395,7 +395,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           return;
         }
         const delivered = broadcast(session.room, { type: "message", message });
-        message.delivered = delivered > 1;
+        message.delivered = delivered > 0;
         if(message.delivered) await db.markRoomMessageDelivered(message.id);
 
         // ACK back to sender
@@ -655,6 +655,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (typeof msg.groupId !== "string" || msg.groupId.length > 128) {
           send(ws, { type: "error", message: "Invalid group" }); return;
         }
+        session.activeDmUserId = undefined;
         const group = await db.getGroup(msg.groupId, session.userId);
         if (!group) { send(ws, { type: "error", message: "Group not found or access denied." }); return; }
         const history = await db.getRecentGroupMessages(group.id, MAX_HISTORY);
