@@ -232,6 +232,7 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const deleteGroup = useCallback((groupId: string) => rawSend({ type: "group_delete", groupId }), [rawSend]);
   const inviteToGroup = useCallback((groupId: string, memberIds: string[]) => rawSend({ type: "group_invite", groupId, memberIds }), [rawSend]);
   const leaveGroup = useCallback((groupId: string) => rawSend({ type: "group_leave", groupId }), [rawSend]);
+  const transferGroupAdmin = useCallback((groupId: string, newAdminId: string) => rawSend({ type: "group_transfer_admin", groupId, newAdminId }), [rawSend]);
 
-  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, requestGroups, createGroup, openGroup, sendGroupMessage, deleteGroup, inviteToGroup, leaveGroup, logout };
+  return { state, socketId, rtt, sendMessage, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, requestGroups, createGroup, openGroup, sendGroupMessage, deleteGroup, inviteToGroup, leaveGroup, transferGroupAdmin, logout };
 }
