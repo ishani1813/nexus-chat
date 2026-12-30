@@ -61,7 +61,7 @@ export default function App() {
       case "message": {
         const incoming:ChatMessage={...msg.message,deliveryStatus:msg.message.read?"read":msg.message.delivered?"delivered":"delivered"};
         if(incoming.room===currentRoom && !activeDm && !activeGroup) setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
-        if(incoming.userId!==myUserId){ if(incoming.room===currentRoom && !activeDm && !activeGroup) markRoomReadRef.current(incoming.room,[incoming.id]); else changeUnread(`room:${incoming.room}`,1); }
+        if(incoming.userId!==myUserId){ if(incoming.room===currentRoom && !activeDm && !activeGroup && document.visibilityState==="visible") { clearUnread(`room:${incoming.room}`); markRoomReadRef.current(incoming.room,[incoming.id]); } else changeUnread(`room:${incoming.room}`,1); }
         break;
       }
       case "room_read":
@@ -150,6 +150,17 @@ export default function App() {
   markRoomReadRef.current=markRoomMessagesRead;
   markDirectReadRef.current=markDirectMessagesRead;
   markGroupReadRef.current=markGroupMessagesRead;
+  useEffect(()=>{
+    const acknowledgeVisibleRoom=()=>{
+      if(phase!=="chat" || document.visibilityState!=="visible" || activeDm || activeGroup) return;
+      const ids=messages.filter(message=>message.userId!==myUserId && !message.read).map(message=>message.id);
+      if(ids.length){ clearUnread(`room:${currentRoom}`); markRoomReadRef.current(currentRoom,ids); }
+    };
+    acknowledgeVisibleRoom();
+    document.addEventListener("visibilitychange",acknowledgeVisibleRoom);
+    window.addEventListener("focus",acknowledgeVisibleRoom);
+    return ()=>{ document.removeEventListener("visibilitychange",acknowledgeVisibleRoom); window.removeEventListener("focus",acknowledgeVisibleRoom); };
+  },[phase,currentRoom,activeDm,activeGroup,messages,myUserId]);
   useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();}},[phase,connState,requestDmUsers,requestGroups]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{clearUnread(`dm:${user.id}`);setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
