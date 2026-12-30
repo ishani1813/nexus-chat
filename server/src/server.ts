@@ -683,6 +683,19 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Group message could not be saved." }); return;
         }
         metrics.totalMessages++;
+        const onlineRecipientIds = new Set<string>();
+        for (const recipientSession of sessions.values()) {
+          if (recipientSession.userId !== session.userId &&
+              recipientSession.ws.readyState === WebSocket.OPEN &&
+              await db.isGroupMember(groupId, recipientSession.userId)) {
+            onlineRecipientIds.add(recipientSession.userId);
+          }
+        }
+        message.delivered = onlineRecipientIds.size > 0;
+        if (message.delivered) {
+          try { await db.markGroupMessageDelivered(message.id); }
+          catch (err) { console.error("[db] group delivery status update failed:", err); message.delivered = false; }
+        }
         for (const recipientSession of sessions.values()) {
           if (await db.isGroupMember(groupId, recipientSession.userId)) {
             send(recipientSession.ws, { type: "group_message", message });
