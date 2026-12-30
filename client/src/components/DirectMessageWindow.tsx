@@ -1,0 +1,29 @@
+import { useEffect, useRef, useState } from "react";
+import type { ConnState, DirectMessage } from "../types";
+import { Avatar } from "./Avatar";
+
+interface Props { user:{id:string;username:string}; messages:DirectMessage[]; myId:string|null; connState:ConnState; onSend:(content:string)=>void; onBackToRoom:()=>void; }
+export function DirectMessageWindow({user,messages,myId,connState,onSend,onBackToRoom}:Props){
+  const [input,setInput]=useState("");
+  const bottom=useRef<HTMLDivElement>(null);
+  useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[messages]);
+  const send=()=>{const value=input.trim();if(!value||connState!=="connected")return;onSend(value);setInput("");};
+  return <section className="nc-chat-panel">
+    <header className="nc-chat-header">
+      <button className="nc-header-action" onClick={onBackToRoom} aria-label="Back to channels">←</button>
+      <Avatar username={user.username} size={34}/>
+      <div style={{minWidth:0}}><div className="nc-chat-title">{user.username}</div><div className="nc-chat-subtitle">Private conversation</div></div>
+      <div className="nc-header-spacer"/><div className="nc-live-pill"><span className="nc-status-dot"/>{connState==="connected"?"LIVE":connState.toUpperCase()}</div>
+    </header>
+    <div className="nc-messages">
+      {!messages.length?<div className="nc-empty"><div className="nc-empty-icon">✉</div><h3>Say hello to {user.username}.</h3><p>This conversation is private between you two.</p></div>:messages.map(m=>{
+        const mine=m.senderId===myId;
+        return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div className="nc-message-bubble">{m.content}</div></div></div>;
+      })}<div ref={bottom}/>
+    </div>
+    <div className="nc-composer-wrap"><div className="nc-composer">
+      <textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={connState==="connected"?`Message ${user.username}…`:"Reconnecting…"} disabled={connState!=="connected"} rows={1} aria-label="Direct message"/>
+      <button className="nc-send" onClick={send} disabled={!input.trim()||connState!=="connected"} aria-label="Send direct message">➤</button>
+    </div><div className="nc-composer-hint">↵ Enter to send · Shift + Enter for a new line</div></div>
+  </section>;
+}
