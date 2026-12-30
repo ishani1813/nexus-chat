@@ -661,10 +661,20 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (!await db.isGroupMember(groupId, session.userId)) {
           send(ws, { type: "error", message: "Group not found or access denied." }); return;
         }
+        const replyToId = typeof msg.replyToId === "string" ? msg.replyToId : null;
+        let replyToContent: string | null = null;
+        let replyToUsername: string | null = null;
+        if (replyToId) {
+          const history = await db.getRecentGroupMessages(groupId, 500);
+          const target = history.find((item) => item.id === replyToId);
+          if (!target) { send(ws, { type: "error", message: "The message you're replying to was not found." }); return; }
+          replyToContent = target.content;
+          replyToUsername = target.senderUsername;
+        }
         const message = {
           id: uuidv4(), groupId, senderId: session.userId,
           senderUsername: session.username, content: content.trim(),
-          timestamp: new Date().toISOString(),
+          timestamp: new Date().toISOString(), replyToId, replyToContent, replyToUsername,
         };
         try {
           await db.insertGroupMessage(message);
