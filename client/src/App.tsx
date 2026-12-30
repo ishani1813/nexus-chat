@@ -83,6 +83,14 @@ export default function App() {
       case "group_history":
         if(activeGroup?.id===msg.group.id) setGroupMessages(msg.messages);
         break;
+      case "group_deleted":
+        setGroups(prev=>prev.filter(g=>g.id!==msg.groupId));
+        if(activeGroup?.id===msg.groupId){setActiveGroup(null);setGroupMessages([]);}
+        break;
+      case "group_left":
+        if(msg.userId===myUserId){setGroups(prev=>prev.filter(g=>g.id!==msg.groupId));if(activeGroup?.id===msg.groupId){setActiveGroup(null);setGroupMessages([]);}}
+        else setGroups(prev=>prev.map(g=>g.id===msg.groupId?{...g,memberCount:Math.max(1,g.memberCount-1)}:g));
+        break;
       case "group_message": {
         const m=msg.message;
         if(activeGroup?.id===m.groupId) setGroupMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
@@ -102,10 +110,13 @@ export default function App() {
   },[currentRoom,activeDm,activeGroup,myUserId]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,createGroup,openGroup,sendGroupMessage,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,createGroup,openGroup,sendGroupMessage,deleteGroup,inviteToGroup,leaveGroup,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();}},[phase,connState,requestDmUsers,requestGroups]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
   const handleOpenGroup=useCallback((group:GroupSummary)=>{setActiveGroup(group);setActiveDm(null);setGroupMessages([]);openGroup(group.id);},[openGroup]);
+  const handleDeleteGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Delete "${group.name}" and all its messages? This cannot be undone.`))return;if(!deleteGroup(group.id))setErrorBanner("Not connected. Please try again.");},[deleteGroup]);
+  const handleInviteGroup=useCallback((group:GroupSummary)=>{const names=window.prompt("Enter usernames to invite, separated by commas:");if(!names)return;const selected=names.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);const memberIds=dmUsers.filter(u=>selected.includes(u.username.toLowerCase())).map(u=>u.id);const missing=selected.filter(n=>!dmUsers.some(u=>u.username.toLowerCase()===n));if(missing.length){setErrorBanner("Unknown usernames: "+missing.join(", "));return;}if(!memberIds.length){setErrorBanner("Enter at least one valid username.");return;}if(!inviteToGroup(group.id,memberIds))setErrorBanner("Not connected. Please try again.");},[dmUsers,inviteToGroup]);
+  const handleLeaveGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Leave "${group.name}"?`))return;if(!leaveGroup(group.id))setErrorBanner("Not connected. Please try again.");},[leaveGroup]);
   const handleCreateGroup=useCallback(()=>{const name=window.prompt("Name your private group:")?.trim();if(!name)return;const names=window.prompt("Enter member usernames separated by commas (leave blank for just you):")??"";const selected=names.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);const memberIds=dmUsers.filter(u=>selected.includes(u.username.toLowerCase())).map(u=>u.id);const missing=selected.filter(n=>!dmUsers.some(u=>u.username.toLowerCase()===n));if(missing.length){setErrorBanner("Unknown usernames: "+missing.join(", "));return;}if(!createGroup(name,memberIds))setErrorBanner("Not connected. Please try again.");},[dmUsers,createGroup]);
   const handleJoin = useCallback((auth:AuthResult,room:RoomId)=>{setMyUsername(auth.user.username);setMyUserId(auth.user.id);join(auth.token,room);},[join]);
 
@@ -147,7 +158,7 @@ export default function App() {
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
     <main className="nc-main">
-      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeGroup?<GroupChatWindow group={activeGroup} messages={groupMessages} myId={myUserId} connState={connState} onSend={content=>sendGroupMessage(activeGroup.id,content)} onBack={()=>setActiveGroup(null)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages} myId={myUserId} connState={connState} onSend={content=>sendDirectMessage(activeDm.id,content)} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
+      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeGroup?<GroupChatWindow group={activeGroup} messages={groupMessages} myId={myUserId} connState={connState} onSend={content=>sendGroupMessage(activeGroup.id,content)} onBack={()=>setActiveGroup(null)} onDelete={()=>handleDeleteGroup(activeGroup)} onInvite={()=>handleInviteGroup(activeGroup)} onLeave={()=>handleLeaveGroup(activeGroup)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages} myId={myUserId} connState={connState} onSend={content=>sendDirectMessage(activeDm.id,content)} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
     </main>
     <button className="nc-header-action" onClick={()=>setShowMetrics(v=>!v)} title={showMetrics?"Back to chat":"View performance dashboard"} aria-label={showMetrics?"Back to chat":"View performance dashboard"} style={{position:"fixed",right:25,bottom:25,zIndex:60,width:44,height:44,borderRadius:14,background:"linear-gradient(145deg,#a98dff,#7955f5)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",boxShadow:"0 8px 25px rgba(121,85,245,.32)"}}>
       {showMetrics?"✦":"⌁"}
