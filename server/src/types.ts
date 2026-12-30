@@ -109,6 +109,8 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string }> }
   | { type: "dm_history"; user: { id: string; username: string }; messages: import("./db").DirectMessage[] }
   | { type: "dm_message"; message: import("./db").DirectMessage }
+  | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: import("./db").ReactionRecord[] }
+  | { type: "group_reaction_update"; groupId: string; messageId: string; reactions: import("./db").ReactionRecord[] }
   | { type: "dm_read"; conversationId: string; messageIds: string[]; readerId: string }
   | { type: "groups_list"; groups: import("./db").GroupSummary[] }
   | { type: "group_created"; group: import("./db").GroupSummary }
