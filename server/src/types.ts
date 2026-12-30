@@ -12,6 +12,8 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   replyToId: string | null;
+  delivered?: boolean;
+  read?: boolean;
 }
 
 export interface UserSummary {
@@ -33,6 +35,7 @@ export interface Session {
   room: RoomId;
   connectedAt: string;
   msgCount: number;
+  activeDmUserId?: string;
 }
 
 export interface Metrics {
@@ -54,9 +57,11 @@ export type ClientMessage =
   | { type: "reaction"; messageId: string; emoji: string }
   | { type: "typing"; isTyping?: boolean }
   | { type: "switch_room"; room: RoomId }
+  | { type: "room_read"; room: RoomId; messageIds: string[] }
   | { type: "dm_users" }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string }
+  | { type: "dm_read"; conversationId: string; messageIds: string[] }
   | { type: "groups_list" }
   | { type: "group_create"; name: string; memberIds: string[] }
   | { type: "group_open"; groupId: string }
@@ -85,6 +90,7 @@ export type ServerMessage =
       metrics: Metrics;
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "room_read"; room: RoomId; messageIds: string[]; readerId: string }
   | { type: "reaction_update"; messageId: string; reactions: import("./db").ReactionRecord[] }
   | {
       type: "message_ack";
@@ -101,6 +107,7 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string }> }
   | { type: "dm_history"; user: { id: string; username: string }; messages: import("./db").DirectMessage[] }
   | { type: "dm_message"; message: import("./db").DirectMessage }
+  | { type: "dm_read"; conversationId: string; messageIds: string[]; readerId: string }
   | { type: "groups_list"; groups: import("./db").GroupSummary[] }
   | { type: "group_created"; group: import("./db").GroupSummary }
   | { type: "group_history"; group: import("./db").GroupSummary; messages: import("./db").GroupMessage[] }
