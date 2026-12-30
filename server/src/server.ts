@@ -440,7 +440,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
 
       case "dm_send": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
-        const { targetUserId, content } = msg;
+        const { targetUserId, content, replyToId } = msg;
         if (typeof targetUserId !== "string" || targetUserId === session.userId || typeof content !== "string" || !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
           send(ws, { type: "error", message: "Invalid private message" }); return;
         }
@@ -451,10 +451,12 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const targetSessions = [...sessions.values()].filter(item=>item.userId===target.id && item.ws.readyState===WebSocket.OPEN);
         // A connected recipient means delivered, not read. Read is acknowledged
         // separately by the recipient client only while the conversation is visible.
+        const replyTarget = typeof replyToId === "string" ? (await db.getRecentDirectMessages(conversationId, MAX_HISTORY)).find(item => item.id === replyToId) : undefined;
+        if (replyToId != null && !replyTarget) { send(ws, { type: "error", message: "Reply target not found in this conversation." }); return; }
         const message = {
           id: uuidv4(), conversationId,
           senderId: session.userId, senderUsername: session.username, recipientId: target.id,
-          content: content.trim(), timestamp: new Date().toISOString(), delivered: targetSessions.length>0, read: false,
+          content: content.trim(), timestamp: new Date().toISOString(), replyToId: replyTarget?.id ?? null, replyToContent: replyTarget?.content ?? null, replyToUsername: replyTarget?.senderUsername ?? null, delivered: targetSessions.length>0, read: false,
         };
         try { await db.insertDirectMessage(message); }
         catch (err) { console.error("[db] direct message persistence failed:", err); send(ws, { type: "error", message: "Private message could not be saved." }); return; }
