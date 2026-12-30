@@ -11,9 +11,9 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
 }
 interface ChatWindowProps {
   messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[];
-  onSend:(content:string,replyToId?:string|null)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void;
+  onSend:(content:string,replyToId?:string|null)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void;
 }
-export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTyping,onReaction,connState,onMenuOpen}:ChatWindowProps) {
+export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme}:ChatWindowProps) {
   const [input,setInput] = useState("");
   const [showEmojiPicker,setShowEmojiPicker] = useState(false);
   const [typing,setTyping] = useState(false);
@@ -50,6 +50,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
         <div className="nc-chat-subtitle">{meta.desc} · {messages.length} messages in this session</div>
       </div>
       <div className="nc-header-spacer"/>
+      <button type="button" className="nc-theme-toggle" onClick={onToggleTheme} aria-label={theme==="dark"?"Switch to day theme":"Switch to night theme"} title={theme==="dark"?"Day theme":"Night theme"}><span aria-hidden="true">{theme==="dark"?"☀️":"🌙"}</span><span className="nc-theme-label">{theme==="dark"?"Day":"Night"}</span></button>
       <div className="nc-live-pill"><span className="nc-status-dot"/>{connState === "connected" ? "LIVE" : connState.toUpperCase()}</div>
     </header>
 
@@ -71,7 +72,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
       {showEmojiPicker && <div style={{position:"absolute",bottom:"76px",right:"20px",zIndex:1000}}>
         <EmojiPicker
           onEmojiClick={(emojiData)=>handleInput(input + emojiData.emoji)}
-          colorScheme="dark"
+          colorScheme={theme}
           height={360}
           width={320}
           previewConfig={{showPreview:false}}
