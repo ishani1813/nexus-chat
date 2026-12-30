@@ -633,7 +633,22 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         }
         const group = await db.getGroup(msg.groupId, session.userId);
         if (!group) { send(ws, { type: "error", message: "Group not found or access denied." }); return; }
-        send(ws, { type: "group_history", group, messages: await db.getRecentGroupMessages(group.id, MAX_HISTORY) });
+        const history = await db.getRecentGroupMessages(group.id, MAX_HISTORY);
+        const readIds = await db.markGroupMessagesRead(group.id, session.userId, history.map(message => message.id));
+        if (readIds.length) for (const recipientSession of sessions.values()) {
+          if (await db.isGroupMember(group.id, recipientSession.userId)) send(recipientSession.ws, { type: "group_read", groupId: group.id, messageIds: readIds, readerId: session.userId });
+        }
+        send(ws, { type: "group_history", group, messages: history.map(message => readIds.includes(message.id) ? { ...message, read: true } : message) });
+        break;
+      }
+
+      case "group_read": {
+        if (!session || typeof msg.groupId !== "string" || !Array.isArray(msg.messageIds) || msg.messageIds.length > MAX_HISTORY || !msg.messageIds.every(id => typeof id === "string")) { send(ws, { type: "error", message: "Invalid group read receipt." }); return; }
+        if (!await db.isGroupMember(msg.groupId, session.userId)) { send(ws, { type: "error", message: "Group access denied." }); return; }
+        const readIds = await db.markGroupMessagesRead(msg.groupId, session.userId, msg.messageIds);
+        if (readIds.length) for (const recipientSession of sessions.values()) {
+          if (await db.isGroupMember(msg.groupId, recipientSession.userId)) send(recipientSession.ws, { type: "group_read", groupId: msg.groupId, messageIds: readIds, readerId: session.userId });
+        }
         break;
       }
 
