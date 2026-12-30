@@ -95,7 +95,7 @@ export default function App() {
       case "group_left":
       case "group_member_removed":
         if(msg.userId===myUserId){setGroups(prev=>prev.filter(g=>g.id!==msg.groupId));if(activeGroup?.id===msg.groupId){setActiveGroup(null);setGroupMessages([]);setGroupMembers([]);}}
-        else {setGroups(prev=>prev.map(g=>g.id===msg.groupId?{...g,memberCount:Math.max(1,g.memberCount-1)}:g));setGroupMembers(prev=>prev.filter(member=>member.id!==msg.userId));}
+        else {setGroups(prev=>prev.map(g=>g.id===msg.groupId?{...g,memberCount:Math.max(1,g.memberCount-1)}:g));if(activeGroup?.id===msg.groupId)setGroupMembers(prev=>prev.filter(member=>member.id!==msg.userId));}
         break;
       case "group_message": {
         const m=msg.message;
