@@ -485,6 +485,27 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "group_delete": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128) {
+          send(ws, { type: "error", message: "Invalid group" }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group || group.role !== "admin") {
+          send(ws, { type: "error", message: "Only the group creator can delete this group." }); return;
+        }
+        try {
+          await db.deleteGroup(group.id);
+          for (const recipientSession of sessions.values()) {
+            send(recipientSession.ws, { type: "group_deleted", groupId: group.id });
+          }
+        } catch (err) {
+          console.error("[db] group deletion failed:", err);
+          send(ws, { type: "error", message: "Could not delete group. Please try again." });
+        }
+        break;
+      }
+
       case "group_open": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         if (typeof msg.groupId !== "string" || msg.groupId.length > 128) {
