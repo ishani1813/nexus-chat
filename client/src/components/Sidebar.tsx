@@ -17,7 +17,8 @@ interface SidebarProps {
   currentUserId: string | null;
   dmUsers: Array<{id:string;username:string}>;
   activeDmId: string | null;
-  onOpenDm: (user:{id:string;username:string})=>void;\n  groups: GroupSummary[]; activeGroupId: string|null; onOpenGroup:(group:GroupSummary)=>void; onCreateGroup:()=>void;
+  onOpenDm: (user:{id:string;username:string})=>void;
+  groups: GroupSummary[]; activeGroupId: string|null; onOpenGroup:(group:GroupSummary)=>void; onCreateGroup:()=>void;
 }
 
 export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId,dmUsers,activeDmId,onOpenDm,groups,activeGroupId,onOpenGroup,onCreateGroup}: SidebarProps) {
