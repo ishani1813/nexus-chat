@@ -75,6 +75,7 @@ function createSqliteDb(dbPath: string): Db {
   for (const name of ["reply_to_id", "reply_to_content", "reply_to_username"]) {
     if (!groupMessageColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE group_messages ADD COLUMN ${name} TEXT`);
   }
+  if (!groupMessageColumns.some((column) => column.name === "delivered")) db.exec("ALTER TABLE group_messages ADD COLUMN delivered INTEGER NOT NULL DEFAULT 0");
   return {
     ready: Promise.resolve(), raw: db,
     async createUser(user) {
@@ -326,6 +327,7 @@ function createPostgresDb(connectionString: string): Db {
       const result=await pool.query<GroupMessage>('SELECT id,group_id AS "groupId",sender_id AS "senderId",sender_username AS "senderUsername",content,timestamp,reply_to_id AS "replyToId",reply_to_content AS "replyToContent",reply_to_username AS "replyToUsername",delivered FROM group_messages WHERE group_id=$1 ORDER BY timestamp DESC LIMIT $2',[groupId,limit]);
       return result.rows.reverse();
     },
+    async markGroupMessageDelivered(messageId) { await ready; await pool.query("UPDATE group_messages SET delivered=TRUE WHERE id=$1",[messageId]); },
     async insertMessage(message) {
       await ready;
       await pool.query("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null]);
