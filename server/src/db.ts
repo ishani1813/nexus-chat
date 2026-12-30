@@ -161,7 +161,8 @@ function createSqliteDb(dbPath: string): Db {
     async getRecentGroupMessages(groupId, limit=100) {
       return (db.prepare("SELECT id, group_id AS groupId, sender_id AS senderId, sender_username AS senderUsername, content, timestamp, reply_to_id AS replyToId, reply_to_content AS replyToContent, reply_to_username AS replyToUsername, delivered FROM group_messages WHERE group_id=? ORDER BY timestamp DESC LIMIT ?").all(groupId,limit) as GroupMessage[]).reverse();
     },
-    async markGroupMessageDelivered(messageId) { db.prepare("UPDATE group_messages SET delivered=1 WHERE id=?").run(messageId); },\n    async markGroupMessageDelivered(messageId) { await ready; await pool.query("UPDATE group_messages SET delivered=TRUE WHERE id=$1",[messageId]); },\n    async insertMessage(message) {
+    async markGroupMessageDelivered(messageId) { db.prepare("UPDATE group_messages SET delivered=1 WHERE id=?").run(messageId); },
+    async insertMessage(message) {
       db.prepare("INSERT INTO messages (id, client_msg_id, user_id, username, room, content, timestamp, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.clientMsgId, message.userId, message.username, message.room, message.content, message.timestamp, message.replyToId ?? null);
     },
     async getRecentMessages(room, limit = 100) {
@@ -206,7 +207,8 @@ function createPostgresDb(connectionString: string): Db {
   `).then(async () => {
     await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT");
     await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_content TEXT");
-    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_username TEXT");\n    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS delivered BOOLEAN NOT NULL DEFAULT FALSE");
+    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS reply_to_username TEXT");
+    await pool.query("ALTER TABLE group_messages ADD COLUMN IF NOT EXISTS delivered BOOLEAN NOT NULL DEFAULT FALSE");
   });
   return {
     ready,
