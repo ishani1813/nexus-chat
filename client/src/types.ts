@@ -2,7 +2,7 @@ export type RoomId = "general" | "engineering" | "random" | "design";
 
 export type ConnState = "connecting" | "connected" | "reconnecting" | "disconnected";
 
-export type DeliveryStatus = "sending" | "sent" | "delivered" | "failed";
+export type DeliveryStatus = "sending" | "sent" | "delivered" | "read" | "failed";
 
 export interface MessageReaction { messageId: string; userId: string; username: string; emoji: string; }
 
