@@ -118,9 +118,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .nc-delivery { padding:0 3px; color:#b8a5ff; font-size:10px; }
 .nc-composer-wrap { padding:12px 20px 17px; border-top:1px solid var(--border); background:rgba(14,14,22,.75); }
 .nc-typing { min-height:20px; padding:0 4px 7px; color:var(--muted); font-size:11px; }
-.nc-composer { display:flex; align-items:flex-end; gap:10px; padding:10px 11px 10px 15px; border:1px solid var(--border-strong); border-radius:15px; background:#171622; transition:border-color .2s,box-shadow .2s; }
+.nc-composer { display:flex; align-items:center; gap:10px; padding:8px 11px 8px 15px; border:1px solid var(--border-strong); border-radius:15px; background:#171622; transition:border-color .2s,box-shadow .2s; }
 .nc-composer:focus-within { border-color:rgba(154,123,255,.5); box-shadow:0 0 0 3px rgba(154,123,255,.07); }
-.nc-composer textarea { flex:1; min-width:0; max-height:120px; resize:none; border:0; outline:0; background:transparent; color:var(--text); font-size:13px; line-height:1.55; }
+.nc-composer textarea { display:block; flex:1; min-width:0; min-height:36px; max-height:120px; margin:0; padding:8px 0; box-sizing:border-box; resize:none; border:0; outline:0; background:transparent; color:var(--text); font-size:13px; line-height:20px; }
 .nc-composer textarea::placeholder { color:#716c85; }
 .nc-send { display:grid; place-items:center; width:36px; height:36px; flex:none; border:0; border-radius:11px; background:linear-gradient(145deg,#a98dff,#7955f5); color:#fff; cursor:pointer; box-shadow:0 5px 15px rgba(121,85,245,.25); transition:transform .18s,opacity .18s; }
 .nc-send:hover:not(:disabled) { transform:translateY(-2px); }
