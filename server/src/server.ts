@@ -503,6 +503,29 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "group_transfer_admin": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128 ||
+            typeof msg.newAdminId !== "string" || msg.newAdminId.length > 128) {
+          send(ws, { type: "error", message: "Invalid ownership transfer request." }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group || group.role !== "admin") {
+          send(ws, { type: "error", message: "Only the current group admin can transfer ownership." }); return;
+        }
+        if (msg.newAdminId === session.userId || !await db.isGroupMember(group.id, msg.newAdminId)) {
+          send(ws, { type: "error", message: "Choose another current group member." }); return;
+        }
+        const transferred = await db.transferGroupAdmin(group.id, session.userId, msg.newAdminId);
+        if (!transferred) { send(ws, { type: "error", message: "Could not transfer group ownership." }); return; }
+        for (const recipientSession of sessions.values()) {
+          if (await db.isGroupMember(group.id, recipientSession.userId)) {
+            send(recipientSession.ws, { type: "groups_list", groups: await db.listGroupsForUser(recipientSession.userId) });
+          }
+        }
+        break;
+      }
+
       case "group_leave": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         if (typeof msg.groupId !== "string" || msg.groupId.length > 128) { send(ws, { type: "error", message: "Invalid group." }); return; }
