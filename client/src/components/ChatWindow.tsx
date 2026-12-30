@@ -2,6 +2,7 @@ import { useRef, useEffect, useState, useCallback } from "react";
 import { MessageBubble } from "./MessageBubble";
 import { ROOM_META } from "../utils/helpers";
 import type { ChatMessage, ConnState, RoomId, TypingUser } from "../types";
+import EmojiPicker from "emoji-picker-react";
 
 function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
   if (!typingUsers.length) return null;
@@ -14,6 +15,7 @@ interface ChatWindowProps {
 }
 export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTyping,onReaction,connState,onMenuOpen}:ChatWindowProps) {
   const [input,setInput] = useState("");
+  const [showEmojiPicker,setShowEmojiPicker] = useState(false);
   const [typing,setTyping] = useState(false);
   const [replyTo,setReplyTo] = useState<ChatMessage|null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -33,7 +35,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
   },[typing,onTyping]);
   const handleSend = useCallback(()=>{
     if(!canSend)return;
-    onSend(input.trim(),replyTo?.id??null);setInput("");setReplyTo(null);
+    onSend(input.trim(),replyTo?.id??null);setInput("");setReplyTo(null);setShowEmojiPicker(false);
     if(inputRef.current){inputRef.current.style.height="auto";inputRef.current.focus();}
     clearTimeout(typingTimer.current);
     if(typing){setTyping(false);onTyping(false);}
@@ -63,10 +65,24 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onTypin
       <div ref={bottomRef}/>
     </div>
 
-    <div className="nc-composer-wrap">
+    <div className="nc-composer-wrap" style={{position:"relative"}}>
       {replyTo&&<div className="nc-reply-preview"><span>Replying to <strong>{replyTo.username}</strong>: {replyTo.content.slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
       <TypingIndicator typingUsers={typingUsers}/>
+      {showEmojiPicker && <div style={{position:"absolute",bottom:"76px",right:"20px",zIndex:1000}}>
+        <EmojiPicker
+          onEmojiClick={(emojiData)=>handleInput(input + emojiData.emoji)}
+          colorScheme="dark"
+          height={360}
+          width={320}
+          previewConfig={{showPreview:false}}
+        />
+      </div>}
       <div className="nc-composer">
+        <button type="button" onClick={()=>setShowEmojiPicker(prev=>!prev)}
+          disabled={connState!=="connected"} aria-label="Open emoji picker" aria-expanded={showEmojiPicker}
+          style={{background:"transparent",border:0,padding:"6px",fontSize:22,cursor:"pointer",opacity:connState==="connected"?1:.4}}>
+          😊
+        </button>
         <textarea ref={inputRef} value={input} onChange={e=>handleInput(e.target.value)}
           onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();handleSend();}}}
           onInput={e=>{const el=e.currentTarget;el.style.height="auto";el.style.height=Math.min(el.scrollHeight,120)+"px";}}
