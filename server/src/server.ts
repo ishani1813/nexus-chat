@@ -526,6 +526,34 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "group_remove_member": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        if (typeof msg.groupId !== "string" || msg.groupId.length > 128 ||
+            typeof msg.memberId !== "string" || msg.memberId.length > 128) {
+          send(ws, { type: "error", message: "Invalid member removal request." }); return;
+        }
+        const group = await db.getGroup(msg.groupId, session.userId);
+        if (!group || group.role !== "admin") {
+          send(ws, { type: "error", message: "Only a group admin can remove members." }); return;
+        }
+        if (msg.memberId === session.userId) {
+          send(ws, { type: "error", message: "You cannot remove yourself. Use Leave Group instead." }); return;
+        }
+        const target = (await db.listGroupMembers(group.id)).find(member => member.id === msg.memberId);
+        if (!target) { send(ws, { type: "error", message: "That user is not a member of this group." }); return; }
+        if (target.role === "admin") {
+          send(ws, { type: "error", message: "An admin cannot be removed. Transfer admin ownership first." }); return;
+        }
+        await db.removeGroupMember(group.id, target.id);
+        for (const recipientSession of sessions.values()) {
+          send(recipientSession.ws, { type: "group_member_removed", groupId: group.id, userId: target.id });
+          if (recipientSession.userId !== target.id && await db.isGroupMember(group.id, recipientSession.userId)) {
+            send(recipientSession.ws, { type: "groups_list", groups: await db.listGroupsForUser(recipientSession.userId) });
+          }
+        }
+        break;
+      }
+
       case "group_leave": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         if (typeof msg.groupId !== "string" || msg.groupId.length > 128) { send(ws, { type: "error", message: "Invalid group." }); return; }
