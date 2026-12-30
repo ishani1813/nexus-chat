@@ -512,9 +512,8 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
       case "group_invitation_respond": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         if (typeof msg.invitationId !== "string" || msg.invitationId.length > 128 || typeof msg.accept !== "boolean") { send(ws, { type: "error", message: "Invalid invitation response." }); return; }
-        const invitation = await db.getGroupInvitation(msg.invitationId, session.userId);
-        if (!invitation) { send(ws, { type: "error", message: "This invitation is no longer available." }); return; }
         const groupId = await db.respondToGroupInvitation(msg.invitationId, session.userId, msg.accept);
+        if (!groupId) { send(ws, { type: "error", message: "This invitation is no longer available." }); return; }
         send(ws, { type: "group_invitations", invitations: await db.listGroupInvitations(session.userId) });
         if (groupId && msg.accept) send(ws, { type: "groups_list", groups: await db.listGroupsForUser(session.userId) });
         break;
