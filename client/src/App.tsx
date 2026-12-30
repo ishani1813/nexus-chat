@@ -119,7 +119,8 @@ export default function App() {
         break;
       case "group_message": {
         const m=msg.message;
-        if(activeGroup?.id===m.groupId) {
+        const viewingGroup = activeGroup?.id===m.groupId && document.visibilityState==="visible";
+        if(viewingGroup) {
           setGroupMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
           if(m.senderId!==myUserId) markGroupReadRef.current(m.groupId,[m.id]);
         } else if(m.senderId!==myUserId) changeUnread(`group:${m.groupId}`,1);
@@ -133,7 +134,9 @@ export default function App() {
         break;
       case "dm_message": {
         const m=msg.message;
-        if(activeDm && myUserId && ((m.senderId===myUserId && m.recipientId===activeDm.id)||(m.senderId===activeDm.id && m.recipientId===myUserId))) {
+        const matchingDm = !!activeDm && !!myUserId && ((m.senderId===myUserId && m.recipientId===activeDm.id)||(m.senderId===activeDm.id && m.recipientId===myUserId));
+        const viewingDm = matchingDm && document.visibilityState==="visible";
+        if(viewingDm) {
           setDmMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
           if(m.senderId!==myUserId) markDirectReadRef.current(m.conversationId,[m.id]);
         } else if(m.senderId!==myUserId) changeUnread(`dm:${m.senderId}`,1);
