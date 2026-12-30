@@ -392,7 +392,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Message could not be saved. Please try again." });
           return;
         }
-        const delivered = broadcast(session.room, { type: "message", message });
+        const delivered = broadcast(session.room, { type: "message", message }, socketId);
         message.delivered = delivered > 0;
         if(message.delivered) await db.markRoomMessageDelivered(message.id);
 
