@@ -243,6 +243,10 @@ function isRoomId(value: unknown): value is RoomId {
   return typeof value === "string" && (ROOMS as readonly string[]).includes(value);
 }
 
+function getConversationId(userA: string, userB: string): string {
+  return [userA, userB].sort().join(":");
+}
+
 // ─── WebSocket connection ─────────────────────────────────────────────────────
 wss.on("connection", (ws: HeartbeatWebSocket) => {
   const socketId = uuidv4();
@@ -398,6 +402,51 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           delivered,
           timestamp: message.timestamp,
         });
+        break;
+      }
+
+      // DIRECT MESSAGES ────────────────────────────────────────────────────────
+      case "dm_users": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        send(ws, { type: "dm_users", users: await db.listUsers(session.userId) });
+        break;
+      }
+
+      case "dm_open": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const targetUserId = msg.targetUserId;
+        if (typeof targetUserId !== "string" || targetUserId === session.userId || targetUserId.length > 128) {
+          send(ws, { type: "error", message: "Invalid conversation user" }); return;
+        }
+        const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
+        if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
+        const conversationId = getConversationId(session.userId, target.id);
+        send(ws, { type: "dm_history", user: target, messages: await db.getRecentDirectMessages(conversationId, MAX_HISTORY) });
+        break;
+      }
+
+      case "dm_send": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const { targetUserId, content } = msg;
+        if (typeof targetUserId !== "string" || targetUserId === session.userId || typeof content !== "string" || !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
+          send(ws, { type: "error", message: "Invalid private message" }); return;
+        }
+        if (isRateLimited(socketId)) { send(ws, { type: "error", message: "You're sending messages too fast. Slow down a bit." }); return; }
+        const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
+        if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
+        const message = {
+          id: uuidv4(), conversationId: getConversationId(session.userId, target.id),
+          senderId: session.userId, senderUsername: session.username, recipientId: target.id,
+          content: content.trim(), timestamp: new Date().toISOString(),
+        };
+        try { await db.insertDirectMessage(message); }
+        catch (err) { console.error("[db] direct message persistence failed:", err); send(ws, { type: "error", message: "Private message could not be saved." }); return; }
+        metrics.totalMessages++;
+        for (const recipientSession of sessions.values()) {
+          if (recipientSession.userId === session.userId || recipientSession.userId === target.id) {
+            send(recipientSession.ws, { type: "dm_message", message });
+          }
+        }
         break;
       }
 
