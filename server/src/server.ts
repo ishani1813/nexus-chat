@@ -510,8 +510,8 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Invalid ownership transfer request." }); return;
         }
         const group = await db.getGroup(msg.groupId, session.userId);
-        if (!group || group.role !== "admin") {
-          send(ws, { type: "error", message: "Only the current group admin can transfer ownership." }); return;
+        if (!group || group.createdBy !== session.userId) {
+          send(ws, { type: "error", message: "Only the group owner can transfer ownership." }); return;
         }
         if (msg.newAdminId === session.userId || !await db.isGroupMember(group.id, msg.newAdminId)) {
           send(ws, { type: "error", message: "Choose another current group member." }); return;
@@ -595,8 +595,8 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Invalid group" }); return;
         }
         const group = await db.getGroup(msg.groupId, session.userId);
-        if (!group || group.role !== "admin") {
-          send(ws, { type: "error", message: "Only the group creator can delete this group." }); return;
+        if (!group || group.createdBy !== session.userId) {
+          send(ws, { type: "error", message: "Only the group owner can delete this group." }); return;
         }
         try {
           await db.deleteGroup(group.id);
