@@ -15,13 +15,15 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   replyToId?: string | null;
+  delivered?: boolean;
+  read?: boolean;
   type?: "system";
   isMine?: boolean;
   deliveryStatus?: DeliveryStatus;
   reactions?: MessageReaction[];
 }
 
-export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; }
+export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; delivered?: boolean; read?: boolean; }
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
 export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; }
@@ -63,6 +65,7 @@ export type ServerMessage =
       metrics: Metrics;
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "room_read"; room: RoomId; messageIds: string[]; readerId: string }
   | { type: "reaction_update"; messageId: string; reactions: MessageReaction[] }
   | {
       type: "message_ack";
@@ -79,6 +82,7 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string }> }
   | { type: "dm_history"; user: { id: string; username: string }; messages: DirectMessage[] }
   | { type: "dm_message"; message: DirectMessage }
+  | { type: "dm_read"; conversationId: string; messageIds: string[]; readerId: string }
   | { type: "groups_list"; groups: GroupSummary[] }
   | { type: "group_created"; group: GroupSummary }
   | { type: "group_history"; group: GroupSummary; messages: GroupMessage[] }
@@ -97,9 +101,11 @@ export type ClientMessage =
   | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
   | { type: "typing"; isTyping: boolean }
   | { type: "switch_room"; room: RoomId }
+  | { type: "room_read"; room: RoomId; messageIds: string[] }
   | { type: "dm_users" }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string }
+  | { type: "dm_read"; conversationId: string; messageIds: string[] }
   | { type: "groups_list" }
   | { type: "group_create"; name: string; memberIds: string[] }
   | { type: "group_open"; groupId: string }
