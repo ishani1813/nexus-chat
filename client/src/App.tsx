@@ -13,6 +13,8 @@ type Phase = "join" | "chat";
 
 export default function App() {
   const [phase,setPhase] = useState<Phase>("join");
+  const [theme,setTheme] = useState<"dark"|"light">(() => localStorage.getItem("nexuschat-theme") === "light" ? "light" : "dark");
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("nexuschat-theme", theme); }, [theme]);
   const [showMetrics,setShowMetrics] = useState(false);
   const [mobileSidebar,setMobileSidebar] = useState(false);
   const [myUsername,setMyUsername] = useState<string|null>(null);
@@ -105,7 +107,7 @@ export default function App() {
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
     <main className="nc-main">
-      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)}/>}
+      {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:<ChatWindow messages={messages} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
     </main>
     <button className="nc-header-action" onClick={()=>setShowMetrics(v=>!v)} title={showMetrics?"Back to chat":"View performance dashboard"} aria-label={showMetrics?"Back to chat":"View performance dashboard"} style={{position:"fixed",right:25,bottom:25,zIndex:60,width:44,height:44,borderRadius:14,background:"linear-gradient(145deg,#a98dff,#7955f5)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",boxShadow:"0 8px 25px rgba(121,85,245,.32)"}}>
       {showMetrics?"✦":"⌁"}
