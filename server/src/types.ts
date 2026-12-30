@@ -66,6 +66,7 @@ export type ClientMessage =
   | { type: "group_invite"; groupId: string; memberIds: string[] }
   | { type: "group_leave"; groupId: string }
   | { type: "group_transfer_admin"; groupId: string; newAdminId: string }
+  | { type: "group_remove_member"; groupId: string; memberId: string }
   | { type: "ping" };
 
 // ── Messages the server sends to the client ──────────────────────────────────
@@ -103,4 +104,5 @@ export type ServerMessage =
   | { type: "group_message"; message: import("./db").GroupMessage }
   | { type: "group_deleted"; groupId: string }
   | { type: "group_left"; groupId: string; userId: string }
+  | { type: "group_member_removed"; groupId: string; userId: string }
   | { type: "error"; message: string };
