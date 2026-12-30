@@ -29,6 +29,7 @@ export interface Db {
   addGroupMembers(groupId: string, memberIds: string[]): Promise<void>;
   removeGroupMember(groupId: string, userId: string): Promise<void>;
   transferGroupAdmin(groupId: string, currentAdminId: string, newAdminId: string): Promise<boolean>;
+  setGroupMemberAdmin(groupId: string, userId: string, isAdmin: boolean): Promise<boolean>;
   insertGroupMessage(message: GroupMessage): Promise<void>;
   getRecentGroupMessages(groupId: string, limit?: number): Promise<GroupMessage[]>;
   insertMessage(message: ChatMessage): Promise<void>;
@@ -112,13 +113,17 @@ function createSqliteDb(dbPath: string): Db {
       const tx = db.transaction(() => {
         const target = db.prepare("SELECT 1 FROM group_members WHERE group_id=? AND user_id=?").get(groupId,newAdminId);
         if (!target || newAdminId === currentAdminId) return false;
-        const demoted = db.prepare("UPDATE group_members SET role='member' WHERE group_id=? AND user_id=? AND role='admin'").run(groupId,currentAdminId);
-        if (demoted.changes !== 1) return false;
+        const currentOwner = db.prepare("SELECT 1 FROM groups WHERE id=? AND created_by=?").get(groupId,currentAdminId);
+        if (!currentOwner) return false;
         db.prepare("UPDATE group_members SET role='admin' WHERE group_id=? AND user_id=?").run(groupId,newAdminId);
         db.prepare("UPDATE groups SET created_by=? WHERE id=?").run(newAdminId,groupId);
         return true;
       });
       return tx();
+    },
+    async setGroupMemberAdmin(groupId,userId,isAdmin) {
+      const result = db.prepare("UPDATE group_members SET role=? WHERE group_id=? AND user_id=? AND user_id != (SELECT created_by FROM groups WHERE id=?)").run(isAdmin?"admin":"member",groupId,userId,groupId);
+      return result.changes === 1;
     },
     async deleteGroup(groupId) {
       const tx = db.transaction(() => {
@@ -255,6 +260,11 @@ function createPostgresDb(connectionString: string): Db {
         return true;
       } catch(error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }
+    },
+    async setGroupMemberAdmin(groupId,userId,isAdmin) {
+      await ready;
+      const result = await pool.query("UPDATE group_members SET role=$1 WHERE group_id=$2 AND user_id=$3 AND user_id <> (SELECT created_by FROM groups WHERE id=$2)",[isAdmin?"admin":"member",groupId,userId]);
+      return (result.rowCount ?? 0) === 1;
     },
     async deleteGroup(groupId) {
       await ready;
