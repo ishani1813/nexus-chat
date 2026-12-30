@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ConnState, GroupMember, GroupMessage, GroupSummary } from "../types";
 import { Avatar } from "./Avatar";
-interface Props { group: GroupSummary; messages: GroupMessage[]; members: GroupMember[]; myId: string|null; connState: ConnState; onSend:(content:string)=>void; onBack:()=>void; onDelete:()=>void; onInvite:()=>void; onLeave:()=>void; onTransfer:()=>void; onShowMembers:()=>void; }
-export function GroupChatWindow({group,messages,members,myId,connState,onSend,onBack,onDelete,onInvite,onLeave,onTransfer,onShowMembers}:Props){
+interface Props { group: GroupSummary; messages: GroupMessage[]; members: GroupMember[]; myId: string|null; connState: ConnState; onSend:(content:string)=>void; onBack:()=>void; onDelete:()=>void; onInvite:()=>void; onLeave:()=>void; onTransfer:()=>void; onShowMembers:()=>void; onRemoveMember:(member:GroupMember)=>void; }
+export function GroupChatWindow({group,messages,members,myId,connState,onSend,onBack,onDelete,onInvite,onLeave,onTransfer,onShowMembers,onRemoveMember}:Props){
   const [input,setInput]=useState(""); const [showMembers,setShowMembers]=useState(false); const bottom=useRef<HTMLDivElement>(null);
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[messages]);
   const send=()=>{const value=input.trim();if(!value||connState!=="connected")return;onSend(value);setInput("");};
@@ -13,6 +13,7 @@ export function GroupChatWindow({group,messages,members,myId,connState,onSend,on
       {members.length===0?<div style={{fontSize:13,opacity:.7}}>Loading members…</div>:members.map(member=><div key={member.id} style={{display:"flex",alignItems:"center",gap:9,padding:"5px 0"}}>
         <Avatar username={member.username} size={28}/><span style={{fontSize:13,flex:1}}>{member.username}{member.id===myId?" (You)":""}</span>
         {member.role==="admin"&&<span style={{fontSize:11,padding:"3px 7px",borderRadius:8,background:"rgba(121,85,245,.16)",color:"var(--accent,#a98dff)"}}>Admin</span>}
+        {group.role==="admin"&&member.role==="member"&&member.id!==myId&&<button type="button" className="nc-header-action" onClick={()=>onRemoveMember(member)} title={`Remove ${member.username} from group`} aria-label={`Remove ${member.username}`} style={{width:30,height:30,color:"var(--danger,#ff7777)"}}>×</button>}
       </div>)}
     </aside>}
     <div className="nc-messages">{!messages.length?<div className="nc-empty"><div className="nc-empty-icon">◎</div><h3>Welcome to {group.name}.</h3><p>Start the group conversation.</p></div>:messages.map(m=>{const mine=m.senderId===myId;return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div className="nc-message-bubble">{m.content}</div></div></div>;})}<div ref={bottom}/></div>
