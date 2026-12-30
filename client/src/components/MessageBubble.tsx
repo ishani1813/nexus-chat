@@ -17,7 +17,13 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply}:Mess
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
   const reactions = message.reactions || [];
-  const isEmojiOnly = /^[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\uFE0E\u200D\u20E3\u{E0020}-\u{E007F}]+$/u.test(message.content.trim());
+  const trimmedContent = message.content.trim();
+  const emojiPattern = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\p{Emoji_Modifier})?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
+  const Segmenter = (Intl as unknown as { Segmenter: new (locales?: string | string[], options?: { granularity: "grapheme" }) => { segment: (value: string) => Iterable<unknown> } }).Segmenter;
+  const graphemeCount = typeof Segmenter === "function"
+    ? Array.from(new Segmenter(undefined, { granularity: "grapheme" }).segment(trimmedContent)).length
+    : Array.from(trimmedContent).length;
+  const isEmojiOnly = graphemeCount === 1 && emojiPattern.test(trimmedContent);
   const counts = REACTION_CHOICES.map(emoji=>({
     emoji,
     users:reactions.filter(reaction=>reaction.emoji===emoji),
