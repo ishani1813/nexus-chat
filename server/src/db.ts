@@ -24,6 +24,8 @@ export interface Db {
   isGroupMember(groupId: string, userId: string): Promise<boolean>;
   getGroup(groupId: string, userId: string): Promise<GroupSummary | undefined>;
   deleteGroup(groupId: string): Promise<void>;
+  addGroupMembers(groupId: string, memberIds: string[]): Promise<void>;
+  removeGroupMember(groupId: string, userId: string): Promise<void>;
   insertGroupMessage(message: GroupMessage): Promise<void>;
   getRecentGroupMessages(groupId: string, limit?: number): Promise<GroupMessage[]>;
   insertMessage(message: ChatMessage): Promise<void>;
@@ -91,6 +93,14 @@ function createSqliteDb(dbPath: string): Db {
     },
     async getGroup(groupId, userId) {
       return db.prepare("SELECT g.id, g.name, g.description, g.created_by AS createdBy, g.created_at AS createdAt, (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id) AS memberCount, gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=? AND gm.user_id=?").get(groupId, userId) as GroupSummary | undefined;
+    },
+    async addGroupMembers(groupId, memberIds) {
+      const add = db.prepare("INSERT OR IGNORE INTO group_members (group_id,user_id,role,joined_at) VALUES (?,?,'member',?)");
+      const tx = db.transaction(() => { for (const userId of memberIds) add.run(groupId,userId,new Date().toISOString()); });
+      tx();
+    },
+    async removeGroupMember(groupId,userId) {
+      db.prepare("DELETE FROM group_members WHERE group_id=? AND user_id=?").run(groupId,userId);
     },
     async deleteGroup(groupId) {
       const tx = db.transaction(() => {
@@ -197,6 +207,14 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const result=await pool.query<GroupSummary>('SELECT g.id,g.name,g.description,g.created_by AS "createdBy",g.created_at AS "createdAt",(SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id)::int AS "memberCount",gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=$1 AND gm.user_id=$2',[groupId,userId]);
       return result.rows[0];
+    },
+    async addGroupMembers(groupId, memberIds) {
+      await ready;
+      for (const userId of memberIds) await pool.query("INSERT INTO group_members (group_id,user_id,role,joined_at) VALUES ($1,$2,'member',$3) ON CONFLICT DO NOTHING",[groupId,userId,new Date().toISOString()]);
+    },
+    async removeGroupMember(groupId,userId) {
+      await ready;
+      await pool.query("DELETE FROM group_members WHERE group_id=$1 AND user_id=$2",[groupId,userId]);
     },
     async deleteGroup(groupId) {
       await ready;
