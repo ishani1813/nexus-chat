@@ -2,8 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import type { ConnState, GroupMember, GroupMessage, GroupSummary } from "../types";
 import { Avatar } from "./Avatar";
 interface Props { group: GroupSummary; messages: GroupMessage[]; members: GroupMember[]; myId: string|null; connState: ConnState; onSend:(content:string)=>void; onBack:()=>void; onDelete:()=>void; onInvite:()=>void; onLeave:()=>void; onTransfer:()=>void; onShowMembers:()=>void; onRemoveMember:(member:GroupMember)=>void; onSetAdmin:(member:GroupMember)=>void; onSetMember:(member:GroupMember)=>void; }
+function renderGroupContent(content:string,members:GroupMember[]){
+  const parts=content.split(/(@[a-zA-Z0-9_.-]+)/g);
+  return parts.map((part,index)=>{
+    if(!part.startsWith("@")) return <span key={index}>{part}</span>;
+    const username=part.slice(1);
+    const exists=members.some(member=>member.username.toLowerCase()===username.toLowerCase());
+    return exists?<span key={index} style={{color:"var(--accent,#a98dff)",fontWeight:700,background:"rgba(121,85,245,.13)",borderRadius:4,padding:"1px 3px"}}>{part}</span>:<span key={index}>{part}</span>;
+  });
+}
+
 export function GroupChatWindow({group,messages,members,myId,connState,onSend,onBack,onDelete,onInvite,onLeave,onTransfer,onShowMembers,onRemoveMember,onSetAdmin,onSetMember}:Props){
   const [input,setInput]=useState(""); const [showMembers,setShowMembers]=useState(false); const bottom=useRef<HTMLDivElement>(null);
+  const mentionMatch=input.match(/(?:^|\\s)@([a-zA-Z0-9_.-]*)$/);
+  const mentionQuery=mentionMatch?.[1]??null;
+  const mentionOptions=mentionQuery===null?[]:members.filter(member=>member.id!==myId&&member.username.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0,6);
+  const insertMention=(username:string)=>{
+    const match=input.match(/(?:^|\\s)@([a-zA-Z0-9_.-]*)$/);
+    if(!match)return;
+    setInput(input.slice(0,match.index!)+match[0].replace(/@[a-zA-Z0-9_.-]*$/,"")+"@"+username+" ");
+  };
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[messages]);
   const send=()=>{const value=input.trim();if(!value||connState!=="connected")return;onSend(value);setInput("");};
   return <section className="nc-chat-panel">
@@ -16,7 +34,7 @@ export function GroupChatWindow({group,messages,members,myId,connState,onSend,on
         {group.role==="admin"&&member.role==="member"&&member.id!==myId&&<>{group.createdBy===myId&&<button type="button" className="nc-header-action" onClick={()=>onSetAdmin(member)} title={`Promote ${member.username} to admin`} aria-label={`Promote ${member.username} to admin`} style={{width:30,height:30}}>♙</button>}<button type="button" className="nc-header-action" onClick={()=>onRemoveMember(member)} title={`Remove ${member.username} from group`} aria-label={`Remove ${member.username}`} style={{width:30,height:30,color:"var(--danger,#ff7777)"}}>×</button></>}{group.createdBy===myId&&member.role==="admin"&&member.id!==myId&&<button type="button" className="nc-header-action" onClick={()=>onSetMember(member)} title={`Demote ${member.username}`} aria-label={`Demote ${member.username}`} style={{width:30,height:30}}>↓</button>}
       </div>)}
     </aside>}
-    <div className="nc-messages">{!messages.length?<div className="nc-empty"><div className="nc-empty-icon">◎</div><h3>Welcome to {group.name}.</h3><p>Start the group conversation.</p></div>:messages.map(m=>{const mine=m.senderId===myId;return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div className="nc-message-bubble">{m.content}</div></div></div>;})}<div ref={bottom}/></div>
-    <div className="nc-composer-wrap"><div className="nc-composer"><textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={connState==="connected"?"Message "+group.name+"…":"Reconnecting…"} disabled={connState!=="connected"} rows={1} aria-label="Group message"/><button className="nc-send" onClick={send} disabled={!input.trim()||connState!=="connected"} aria-label="Send group message">➤</button></div><div className="nc-composer-hint">↵ Enter to send · Shift + Enter for a new line</div></div>
+    <div className="nc-messages">{!messages.length?<div className="nc-empty"><div className="nc-empty-icon">◎</div><h3>Welcome to {group.name}.</h3><p>Start the group conversation.</p></div>:messages.map(m=>{const mine=m.senderId===myId;return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div className="nc-message-bubble">{renderGroupContent(m.content,members)}</div></div></div>;})}<div ref={bottom}/></div>
+    <div className="nc-composer-wrap">{mentionQuery!==null&&mentionOptions.length>0&&<div role="listbox" aria-label="Mention suggestions" style={{position:"absolute",bottom:76,left:18,zIndex:20,minWidth:210,maxWidth:"calc(100% - 36px)",padding:6,borderRadius:12,background:"var(--surface-raised,#151521)",border:"1px solid var(--border-strong,rgba(188,178,255,.2))",boxShadow:"0 12px 35px rgba(0,0,0,.28)"}}>{mentionOptions.map(member=><button key={member.id} type="button" role="option" aria-selected="false" onClick={()=>insertMention(member.username)} style={{display:"flex",width:"100%",alignItems:"center",gap:9,padding:"8px 10px",border:0,borderRadius:8,background:"transparent",color:"var(--text,#f4f2ff)",cursor:"pointer",textAlign:"left"}}><Avatar username={member.username} size={24}/><span>@{member.username}</span></button>)}</div>}<div className="nc-composer"><textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={connState==="connected"?"Message "+group.name+"… (type @ to mention)":"Reconnecting…"} disabled={connState!=="connected"} rows={1} aria-label="Group message"/><button className="nc-send" onClick={send} disabled={!input.trim()||connState!=="connected"} aria-label="Send group message">➤</button></div><div className="nc-composer-hint">↵ Enter to send · Shift + Enter for a new line · @ to mention a member</div></div>
   </section>;
 }
