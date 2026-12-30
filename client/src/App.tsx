@@ -33,6 +33,11 @@ export default function App() {
   const [activeGroup,setActiveGroup] = useState<GroupSummary|null>(null);
   const [groupMessages,setGroupMessages] = useState<GroupMessage[]>([]);
   const [groupMembers,setGroupMembers] = useState<GroupMember[]>([]);
+  const [unreadCounts,setUnreadCounts] = useState<Record<string,number>>({});
+  useEffect(()=>{ if(!myUserId)return; try{setUnreadCounts(JSON.parse(localStorage.getItem(`nexuschat-unread-${myUserId}`)||"{}"));}catch{setUnreadCounts({});} },[myUserId]);
+  useEffect(()=>{if(myUserId)localStorage.setItem(`nexuschat-unread-${myUserId}`,JSON.stringify(unreadCounts));},[myUserId,unreadCounts]);
+  const changeUnread=(key:string,delta:number)=>setUnreadCounts(prev=>({...prev,[key]:Math.max(0,(prev[key]||0)+delta)}));
+  const clearUnread=(key:string)=>setUnreadCounts(prev=>({...prev,[key]:0}));
   const [typingUsers,setTypingUsers] = useState<TypingUser[]>([]);
   const [metrics,setMetrics] = useState<Metrics|null>(null);
   const [errorBanner,setErrorBanner] = useState<string|null>(null);
@@ -45,17 +50,17 @@ export default function App() {
   const handleMessage = useCallback((msg:ServerMessage)=>{
     switch(msg.type){
       case "joined":
-        setCurrentRoom(msg.room);setUsers(msg.users||[]);
+        setCurrentRoom(msg.room);clearUnread(`room:${msg.room}`);setUsers(msg.users||[]);
         setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read":m.delivered?"delivered":"sent"})));
         setTypingUsers([]);if(msg.metrics)setMetrics(msg.metrics);setPhase("chat");break;
       case "room_switched":
-        setCurrentRoom(msg.room);setUsers(msg.users||[]);
+        setCurrentRoom(msg.room);clearUnread(`room:${msg.room}`);setUsers(msg.users||[]);
         setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read":m.delivered?"delivered":"sent"})));
         setTypingUsers([]);break;
       case "message": {
         const incoming:ChatMessage={...msg.message,deliveryStatus:msg.message.read?"read":msg.message.delivered?"delivered":"delivered"};
-        setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
-        if(incoming.userId!==myUserId) markRoomReadRef.current(incoming.room,[incoming.id]);
+        if(incoming.room===currentRoom) setMessages(prev=>prev.some(m=>m.id===incoming.id||(m.clientMsgId&&m.clientMsgId===incoming.clientMsgId))?prev:[...prev,incoming]);
+        if(incoming.userId!==myUserId){ if(incoming.room===currentRoom) markRoomReadRef.current(incoming.room,[incoming.id]); else changeUnread(`room:${incoming.room}`,1); }
         break;
       }
       case "room_read":
@@ -81,6 +86,7 @@ export default function App() {
         setDmUsers(msg.users);
         break;
       case "dm_history":
+        clearUnread(`dm:${msg.user.id}`);
         if(activeDm?.id===msg.user.id) { setDmMessages(msg.messages); const ids=msg.messages.filter(m=>m.senderId!==myUserId).map(m=>m.id); if(ids.length) markDirectReadRef.current(msg.messages[0]?.conversationId??"",ids); }
         break;
       case "group_invitations":
@@ -95,6 +101,7 @@ export default function App() {
         setActiveGroup(msg.group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);
         break;
       case "group_history":
+        clearUnread(`group:${msg.group.id}`);
         if(activeGroup?.id===msg.group.id) setGroupMessages(msg.messages);
         break;
       case "group_members":
@@ -114,7 +121,7 @@ export default function App() {
         if(activeGroup?.id===m.groupId) {
           setGroupMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
           if(m.senderId!==myUserId) markGroupReadRef.current(m.groupId,[m.id]);
-        }
+        } else if(m.senderId!==myUserId) changeUnread(`group:${m.groupId}`,1);
         break;
       }
       case "group_read":
@@ -128,7 +135,7 @@ export default function App() {
         if(activeDm && myUserId && ((m.senderId===myUserId && m.recipientId===activeDm.id)||(m.senderId===activeDm.id && m.recipientId===myUserId))) {
           setDmMessages(prev=>prev.some(item=>item.id===m.id)?prev:[...prev,m]);
           if(m.senderId!==myUserId) markDirectReadRef.current(m.conversationId,[m.id]);
-        }
+        } else if(m.senderId!==myUserId) changeUnread(`dm:${m.senderId}`,1);
         break;
       }
       case "error":
@@ -144,8 +151,8 @@ export default function App() {
   markGroupReadRef.current=markGroupMessagesRead;
   useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();}},[phase,connState,requestDmUsers,requestGroups]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
-  const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
-  const handleOpenGroup=useCallback((group:GroupSummary)=>{setActiveGroup(group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);openGroup(group.id);requestGroupMembers(group.id);},[openGroup,requestGroupMembers]);
+  const handleOpenDm=useCallback((user:{id:string;username:string})=>{clearUnread(`dm:${user.id}`);setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
+  const handleOpenGroup=useCallback((group:GroupSummary)=>{clearUnread(`group:${group.id}`);setActiveGroup(group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);openGroup(group.id);requestGroupMembers(group.id);},[openGroup,requestGroupMembers]);
   const handleDeleteGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Delete "${group.name}" and all its messages? This cannot be undone.`))return;if(!deleteGroup(group.id))setErrorBanner("Not connected. Please try again.");},[deleteGroup]);
   const handleInviteGroup=useCallback((group:GroupSummary)=>{const names=window.prompt("Enter usernames to invite, separated by commas:");if(!names)return;const selected=names.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);const memberIds=dmUsers.filter(u=>selected.includes(u.username.toLowerCase())).map(u=>u.id);const missing=selected.filter(n=>!dmUsers.some(u=>u.username.toLowerCase()===n));if(missing.length){setErrorBanner("Unknown usernames: "+missing.join(", "));return;}if(!memberIds.length){setErrorBanner("Enter at least one valid username.");return;}if(!inviteToGroup(group.id,memberIds))setErrorBanner("Not connected. Please try again.");},[dmUsers,inviteToGroup]);
   const handleRespondGroupInvitation=useCallback((invitation:GroupInvitation,accept:boolean)=>{if(!respondToGroupInvitation(invitation.id,accept))setErrorBanner("Not connected. Please try again.");},[respondToGroupInvitation]);
@@ -185,7 +192,7 @@ export default function App() {
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} invitations={groupInvitations} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
