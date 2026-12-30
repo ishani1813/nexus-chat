@@ -80,7 +80,7 @@ export default function App() {
         break;
       case "group_created":
         setGroups(prev=>[msg.group,...prev.filter(g=>g.id!==msg.group.id)]);
-        setActiveGroup(msg.group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);requestGroupMembers(msg.group.id);
+        setActiveGroup(msg.group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);
         break;
       case "group_history":
         if(activeGroup?.id===msg.group.id) setGroupMessages(msg.messages);
@@ -112,11 +112,12 @@ export default function App() {
         clearTimeout(errorTimer.current);setErrorBanner(msg.message);errorTimer.current=setTimeout(()=>setErrorBanner(null),4000);break;
       default:break;
     }
-  },[currentRoom,activeDm,activeGroup,myUserId,requestGroupMembers]);
+  },[currentRoom,activeDm,activeGroup,myUserId]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
   const {state:connState,rtt,sendMessage,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,requestGroups,createGroup,openGroup,requestGroupMembers,sendGroupMessage,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();}},[phase,connState,requestDmUsers,requestGroups]);
+  useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
   const handleOpenGroup=useCallback((group:GroupSummary)=>{setActiveGroup(group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);openGroup(group.id);requestGroupMembers(group.id);},[openGroup,requestGroupMembers]);
   const handleDeleteGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Delete "${group.name}" and all its messages? This cannot be undone.`))return;if(!deleteGroup(group.id))setErrorBanner("Not connected. Please try again.");},[deleteGroup]);
