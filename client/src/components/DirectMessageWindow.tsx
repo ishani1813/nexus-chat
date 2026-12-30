@@ -18,7 +18,7 @@ export function DirectMessageWindow({user,messages,myId,connState,onSend,onBackT
     <div className="nc-messages">
       {!messages.length?<div className="nc-empty"><div className="nc-empty-icon">✉</div><h3>Say hello to {user.username}.</h3><p>This conversation is private between you two.</p></div>:messages.map(m=>{
         const mine=m.senderId===myId;
-        return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><div className="nc-message-bubble">{m.content}</div></div></div>;
+        return <div key={m.id} className={mine?"nc-message mine":"nc-message"}><div className="nc-message-avatar">{!mine&&<Avatar username={m.senderUsername} size={32}/>}</div><div className="nc-message-body"><div className="nc-message-meta"><span className="nc-message-author">{mine?"You":m.senderUsername}</span><span className="nc-message-time">{new Date(m.timestamp).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>{mine&&<span title={m.read?"Read":m.delivered?"Delivered":"Sent"} aria-label={m.read?"Read":m.delivered?"Delivered":"Sent"} style={{fontSize:12,letterSpacing:-2,color:m.read?"#22c55e":"#999",marginLeft:3}}>{m.read?"✓✓":m.delivered?"✓✓":"✓"}</span>}</div><div className="nc-message-bubble">{m.content}</div></div></div>;
       })}<div ref={bottom}/>
     </div>
     <div className="nc-composer-wrap"><div className="nc-composer">
