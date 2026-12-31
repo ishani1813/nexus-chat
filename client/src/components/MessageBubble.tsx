@@ -39,7 +39,7 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdi
           {REACTION_CHOICES.map(emoji=><button key={emoji} type="button" title={`React with ${emoji}`} onClick={()=>onReaction(message.id,emoji)}>{emoji}</button>)}
         </div>
       </div>
-      </div></>}{isMine&&<DeliveryBadge status={message.deliveryStatus}/>}
+      </>}{isMine&&<DeliveryBadge status={message.deliveryStatus}/>}
     </div>
   </div>;
 }
