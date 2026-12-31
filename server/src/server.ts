@@ -407,6 +407,48 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "message_edit": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const { scope, messageId, content, conversationId, groupId } = msg;
+        if (!["room", "dm", "group"].includes(scope) || typeof messageId !== "string" || messageId.length > 128 ||
+            typeof content !== "string" || !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
+          send(ws, { type: "error", message: "Invalid message edit." }); return;
+        }
+        const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        try {
+          if (scope === "room") {
+            const edited = await db.editMessage("room", messageId, session.userId, content.trim(), cutoff);
+            if (!edited) { send(ws, { type: "error", message: "You can edit only your own messages within 10 minutes." }); return; }
+            broadcast(session.room, { type: "message_edited", scope: "room", messageId, content: content.trim(), editorId: session.userId, room: session.room });
+          } else if (scope === "dm") {
+            if (typeof conversationId !== "string" || !session.activeDmUserId ||
+                conversationId !== getConversationId(session.userId, session.activeDmUserId)) {
+              send(ws, { type: "error", message: "Open the direct conversation before editing." }); return;
+            }
+            const edited = await db.editMessage("dm", messageId, session.userId, content.trim(), cutoff);
+            if (!edited) { send(ws, { type: "error", message: "You can edit only your own messages within 10 minutes." }); return; }
+            for (const recipientSession of sessions.values()) {
+              if (recipientSession.userId === session.userId || recipientSession.userId === session.activeDmUserId)
+                send(recipientSession.ws, { type: "message_edited", scope: "dm", messageId, content: content.trim(), editorId: session.userId, conversationId });
+            }
+          } else {
+            if (typeof groupId !== "string" || !await db.isGroupMember(groupId, session.userId)) {
+              send(ws, { type: "error", message: "Group access denied." }); return;
+            }
+            const edited = await db.editMessage("group", messageId, session.userId, content.trim(), cutoff);
+            if (!edited) { send(ws, { type: "error", message: "You can edit only your own messages within 10 minutes." }); return; }
+            for (const recipientSession of sessions.values()) {
+              if (await db.isGroupMember(groupId, recipientSession.userId))
+                send(recipientSession.ws, { type: "message_edited", scope: "group", messageId, content: content.trim(), editorId: session.userId, groupId });
+            }
+          }
+        } catch (err) {
+          console.error("[message_edit] failed:", err);
+          send(ws, { type: "error", message: "Could not edit this message. Please try again." });
+        }
+        break;
+      }
+
       case "room_read": {
         if(!session || !isRoomId(msg.room) || msg.room!==session.room || !Array.isArray(msg.messageIds) || msg.messageIds.length>MAX_HISTORY || !msg.messageIds.every(id=>typeof id==="string")) { send(ws,{type:"error",message:"Invalid channel read receipt."}); return; }
         const readIds=await db.markRoomMessagesRead(msg.room,session.userId,msg.messageIds);
