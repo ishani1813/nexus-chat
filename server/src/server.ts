@@ -313,7 +313,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           type: "joined",
           room,
           username,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, starred: (await db.listStarredMessageIds(session.userId,"room",room)).includes(message.id), reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
@@ -476,7 +476,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
         const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
         if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
-        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
+        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, starred: (await db.listStarredMessageIds(session.userId,"dm",conversationId)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
         break;
       }
 
@@ -705,7 +705,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (readIds.length) for (const recipientSession of sessions.values()) {
           if (await db.isGroupMember(group.id, recipientSession.userId)) send(recipientSession.ws, { type: "group_read", groupId: group.id, messageIds: readIds, readerId: session.userId });
         }
-        send(ws, { type: "group_history", group, messages: await Promise.all(history.map(async message => ({ ...message, read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
+        send(ws, { type: "group_history", group, messages: await Promise.all(history.map(async message => ({ ...message, starred: (await db.listStarredMessageIds(session.userId,"group",group.id)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
         break;
       }
 
@@ -815,6 +815,36 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
               send(recipientSession.ws, { type: "message_pinned", scope: "group", messageId, pinned, groupId });
           }
         } catch (err) { console.error("[message_pin] failed:", err); send(ws, { type: "error", message: "Could not update pinned message." }); }
+        break;
+      }
+
+      case "message_star": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const { scope, messageId, starred, conversationId, groupId } = msg;
+        if (!["room","dm","group"].includes(scope) || typeof messageId !== "string" || !messageId || messageId.length > 128 || typeof starred !== "boolean") {
+          send(ws, { type: "error", message: "Invalid star request." }); return;
+        }
+        try {
+          if (scope === "room") {
+            const ok = await db.setMessageStarred("room",messageId,session.room,session.userId,starred);
+            if (!ok) { send(ws,{type:"error",message:"Message not found or already deleted."}); return; }
+            send(ws,{type:"message_starred",scope:"room",messageId,starred,room:session.room});
+          } else if (scope === "dm") {
+            if (typeof conversationId !== "string" || !session.activeDmUserId || conversationId !== getConversationId(session.userId,session.activeDmUserId)) {
+              send(ws,{type:"error",message:"Open the direct conversation before starring."}); return;
+            }
+            const ok = await db.setMessageStarred("dm",messageId,conversationId,session.userId,starred);
+            if (!ok) { send(ws,{type:"error",message:"Message not found or already deleted."}); return; }
+            send(ws,{type:"message_starred",scope:"dm",messageId,starred,conversationId});
+          } else {
+            if (typeof groupId !== "string" || !await db.isGroupMember(groupId,session.userId)) {
+              send(ws,{type:"error",message:"Group access denied."}); return;
+            }
+            const ok = await db.setMessageStarred("group",messageId,groupId,session.userId,starred);
+            if (!ok) { send(ws,{type:"error",message:"Message not found or already deleted."}); return; }
+            send(ws,{type:"message_starred",scope:"group",messageId,starred,groupId});
+          }
+        } catch(err) { console.error("[message_star] failed:",err); send(ws,{type:"error",message:"Could not update starred message."}); }
         break;
       }
 
@@ -948,7 +978,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         send(ws, {
           type: "room_switched",
           room: newRoom,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, starred: (await db.listStarredMessageIds(session.userId,"room",newRoom)).includes(message.id), reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(newRoom),
         });
 
