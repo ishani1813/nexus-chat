@@ -17,7 +17,7 @@ interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:
 export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdit,onDelete,now}:MessageBubbleProps) {
   const [showDeleteDialog,setShowDeleteDialog]=useState(false);
   if(message.type==="system") return <div className="nc-system-message">{message.content}</div>;
-  const isMine = message.userId===myId || message.isMine;
+  const isMine = Boolean(message.userId===myId || message.isMine);
   const grouped = shouldGroup(prevMessage,message);
   const reactions = message.reactions || [];
   const trimmedContent = message.content.trim();
