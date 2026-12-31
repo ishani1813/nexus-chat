@@ -11,8 +11,8 @@ function DeliveryBadge({status}:{status?:DeliveryStatus}) {
   const value = status ? DELIVERY_MAP[status] : undefined;
   return value ? <span className="nc-delivery" style={{color:value.color}}>{value.icon}</span> : null;
 }
-interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;onEdit:(message:ChatMessage)=>void;now:number;}
-export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdit,now}:MessageBubbleProps) {
+interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;onEdit:(message:ChatMessage)=>void;onDelete:(message:ChatMessage)=>void;now:number;}
+export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdit,onDelete,now}:MessageBubbleProps) {
   if(message.type==="system") return <div className="nc-system-message">{message.content}</div>;
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
@@ -41,7 +41,7 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdi
           {REACTION_CHOICES.map(emoji=><button key={emoji} type="button" title={`React with ${emoji}`} onClick={()=>onReaction(message.id,emoji)}>{emoji}</button>)}
         </div>
       </div>
-      {isMine&&<DeliveryBadge status={message.deliveryStatus}/>}
+      </>}{isMine&&<DeliveryBadge status={message.deliveryStatus}/>}
     </div>
   </div>;
 }
