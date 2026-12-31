@@ -32,6 +32,9 @@ export default function App() {
   const [groupInvitations,setGroupInvitations] = useState<GroupInvitation[]>([]);
   const [activeGroup,setActiveGroup] = useState<GroupSummary|null>(null);
   const [groupMessages,setGroupMessages] = useState<GroupMessage[]>([]);
+  const [forwardingMessage,setForwardingMessage] = useState<{content:string;username?:string;senderUsername?:string}|null>(null);
+  const [forwardSearch,setForwardSearch] = useState("");
+  const [forwardTarget,setForwardTarget] = useState<string>("");
   const [groupMembers,setGroupMembers] = useState<GroupMember[]>([]);
   const [hiddenMessageIds,setHiddenMessageIds] = useState<string[]>([]);
   const [hiddenReadyFor,setHiddenReadyFor] = useState<string|null>(null);
@@ -221,23 +224,22 @@ export default function App() {
   },[myUserId,myUsername,currentRoom,sendMessage]);
   const handleForwardMessage = useCallback((message:{content:string;username?:string;senderUsername?:string})=>{
     if(!myUserId||connState!=="connected"){setErrorBanner("Not connected. Please try again.");return;}
-    const recipients=[
-      ...dmUsers.map(u=>({key:"dm:"+u.id,label:"Direct message · "+u.username})),
-      ...groups.map(g=>({key:"group:"+g.id,label:"Group · "+g.name})),
-      ...rooms.map(r=>({key:"room:"+r,label:"Workspace · #"+r}))
-    ];
-    const choice=window.prompt("Forward to (enter the number):\n"+recipients.map((r,i)=>(i+1)+". "+r.label).join("\n"));
-    if(choice===null)return;
-    const index=Number(choice)-1;
-    if(!Number.isInteger(index)||index<0||index>=recipients.length){setErrorBanner("Choose a valid recipient number.");return;}
-    const target=recipients[index];
-    const originalSender=message.username||message.senderUsername||"Unknown";
-    const forwardedContent="↪ Forwarded from "+originalSender+"\n"+message.content;
-    if(target.key.startsWith("dm:")){const id=target.key.slice(3);if(!sendDirectMessage(id,forwardedContent))setErrorBanner("Could not forward message. Please try again.");}
-    else if(target.key.startsWith("group:")){const id=target.key.slice(6);if(!sendGroupMessage(id,forwardedContent))setErrorBanner("Could not forward message. Please try again.");}
-    else {const room=target.key.slice(5) as RoomId;switchRoom(room);const clientMsgId=genClientId();sendMessage(forwardedContent,clientMsgId);}
-    setErrorBanner("Message forwarded.");
-  },[myUserId,connState,dmUsers,groups,rooms,sendDirectMessage,sendGroupMessage,sendMessage]);
+    setForwardingMessage(message);
+    setForwardSearch("");
+    setForwardTarget("");
+  },[myUserId,connState]);
+  const confirmForward = useCallback(()=>{
+    if(!forwardingMessage||!forwardTarget||connState!=="connected")return;
+    const originalSender=forwardingMessage.username||forwardingMessage.senderUsername||"Unknown";
+    const forwardedContent="↪ Forwarded from "+originalSender+"\\n"+forwardingMessage.content;
+    const sent=forwardTarget.startsWith("dm:")
+      ? sendDirectMessage(forwardTarget.slice(3),forwardedContent)
+      : sendGroupMessage(forwardTarget.slice(6),forwardedContent);
+    if(!sent){setErrorBanner("Could not forward message. Please try again.");return;}
+    setForwardingMessage(null);
+    setForwardTarget("");
+    setForwardSearch("");
+  },[forwardingMessage,forwardTarget,connState,sendDirectMessage,sendGroupMessage]);
   const handleReaction = useCallback((messageId:string,emoji:string)=>sendReaction(messageId,emoji),[sendReaction]);
   const handleEditRoomMessage = useCallback((message:ChatMessage)=>{const value=window.prompt("Edit your message:",message.content);if(value===null||!value.trim()||value.trim()===message.content)return;if(!editMessage("room",message.id,value.trim()))setErrorBanner("Not connected. Please try again.");},[editMessage]);
   const handleEditDirectMessage = useCallback((messageId:string,content:string)=>{if(!activeDm)return;if(!editMessage("dm",messageId,content,{conversationId:dmMessages.find(m=>m.id===messageId)?.conversationId}))setErrorBanner("Not connected. Please try again.");},[activeDm,dmMessages,editMessage]);
@@ -261,6 +263,28 @@ export default function App() {
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
+    {forwardingMessage&&<div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setForwardingMessage(null);}} style={{position:"fixed",inset:0,zIndex:2000,display:"grid",placeItems:"center",padding:18,background:"rgba(0,0,0,.62)"}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="nc-forward-title" style={{width:"min(460px,100%)",maxHeight:"min(680px,90vh)",display:"flex",flexDirection:"column",borderRadius:18,overflow:"hidden",background:"var(--surface-raised,#171725)",color:"var(--text,#f4f2ff)",border:"1px solid var(--border-strong,rgba(188,178,255,.22))",boxShadow:"0 24px 80px rgba(0,0,0,.45)"}}>
+        <header style={{padding:"18px 20px",borderBottom:"1px solid var(--border,rgba(255,255,255,.1))",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+          <div><h2 id="nc-forward-title" style={{margin:0,fontSize:18}}>Forward message</h2><div style={{fontSize:12,opacity:.65,marginTop:4}}>Choose a person or group</div></div>
+          <button type="button" onClick={()=>setForwardingMessage(null)} aria-label="Close forward dialog" style={{border:0,background:"transparent",color:"inherit",fontSize:24,cursor:"pointer"}}>×</button>
+        </header>
+        <div style={{padding:"14px 18px 8px"}}><div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",opacity:.6,marginBottom:7}}>Message preview</div><div style={{padding:11,borderRadius:10,background:"var(--panel,rgba(121,85,245,.1))",fontSize:13,maxHeight:76,overflow:"hidden",whiteSpace:"pre-wrap"}}>{forwardingMessage.content}</div></div>
+        <div style={{padding:"8px 18px"}}><input autoFocus value={forwardSearch} onChange={e=>setForwardSearch(e.target.value)} placeholder="Search people or groups…" aria-label="Search forwarding recipients" style={{width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:10,border:"1px solid var(--border-strong,rgba(188,178,255,.22))",background:"var(--panel,rgba(0,0,0,.16))",color:"inherit",outline:"none"}}/></div>
+        <div style={{padding:"4px 18px 14px",overflowY:"auto",minHeight:100}}>
+          <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",opacity:.6,padding:"7px 2px"}}>Direct messages</div>
+          {dmUsers.filter(u=>u.id!==myUserId&&u.username.toLowerCase().includes(forwardSearch.trim().toLowerCase())).map(u=>{const key="dm:"+u.id;const selected=forwardTarget===key;return <button key={key} type="button" onClick={()=>setForwardTarget(key)} style={{display:"flex",width:"100%",alignItems:"center",gap:10,padding:"10px 12px",marginBottom:4,textAlign:"left",borderRadius:10,border:selected?"1px solid var(--accent,#a98dff)":"1px solid transparent",background:selected?"rgba(121,85,245,.18)":"transparent",color:"inherit",cursor:"pointer"}}><span style={{width:32,height:32,borderRadius:"50%",display:"grid",placeItems:"center",background:"rgba(121,85,245,.2)"}}>{u.username.slice(0,1).toUpperCase()}</span><span style={{flex:1}}>{u.username}</span><span aria-hidden="true">{selected?"●":"○"}</span></button>})}
+          {!dmUsers.some(u=>u.id!==myUserId&&u.username.toLowerCase().includes(forwardSearch.trim().toLowerCase()))&&<div style={{fontSize:12,opacity:.55,padding:"6px 2px"}}>No matching contacts.</div>}
+          <div style={{fontSize:11,fontWeight:700,letterSpacing:".08em",textTransform:"uppercase",opacity:.6,padding:"12px 2px 7px"}}>Groups</div>
+          {groups.filter(g=>g.name.toLowerCase().includes(forwardSearch.trim().toLowerCase())).map(g=>{const key="group:"+g.id;const selected=forwardTarget===key;return <button key={key} type="button" onClick={()=>setForwardTarget(key)} style={{display:"flex",width:"100%",alignItems:"center",gap:10,padding:"10px 12px",marginBottom:4,textAlign:"left",borderRadius:10,border:selected?"1px solid var(--accent,#a98dff)":"1px solid transparent",background:selected?"rgba(121,85,245,.18)":"transparent",color:"inherit",cursor:"pointer"}}><span style={{width:32,height:32,borderRadius:10,display:"grid",placeItems:"center",background:"rgba(121,85,245,.2)"}}>G</span><span style={{flex:1}}>{g.name}</span><span aria-hidden="true">{selected?"●":"○"}</span></button>})}
+          {!groups.some(g=>g.name.toLowerCase().includes(forwardSearch.trim().toLowerCase()))&&<div style={{fontSize:12,opacity:.55,padding:"6px 2px"}}>No matching groups.</div>}
+        </div>
+        <footer style={{display:"flex",justifyContent:"flex-end",gap:9,padding:"14px 18px",borderTop:"1px solid var(--border,rgba(255,255,255,.1))"}}>
+          <button type="button" onClick={()=>setForwardingMessage(null)} style={{padding:"10px 16px",borderRadius:10,border:"1px solid var(--border-strong,rgba(188,178,255,.22))",background:"transparent",color:"inherit",cursor:"pointer"}}>Cancel</button>
+          <button type="button" onClick={confirmForward} disabled={!forwardTarget||connState!=="connected"} style={{padding:"10px 18px",borderRadius:10,border:0,background:"var(--accent,#7955f5)",color:"#fff",fontWeight:700,cursor:forwardTarget?"pointer":"not-allowed",opacity:forwardTarget?1:.5}}>➦ Forward</button>
+        </footer>
+      </section>
+    </div>}
     <main className="nc-main">
       {showMetrics?<MetricsDashboard metrics={metrics} onBack={()=>setShowMetrics(false)}/>:activeGroup?<GroupChatWindow group={activeGroup} messages={groupMessages.filter(m=>!hiddenMessageIds.includes(m.id))} myId={myUserId} connState={connState} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")} onSend={(content,replyToId)=>sendGroupMessage(activeGroup.id,content,replyToId)} onEdit={handleEditGroupMessage} onDeleteMessage={handleDeleteGroupMessage} onForward={handleForwardMessage} onReact={(messageId,emoji)=>sendGroupReaction(activeGroup.id,messageId,emoji)} onBack={()=>setActiveGroup(null)} onDelete={()=>handleDeleteGroup(activeGroup)} onInvite={()=>handleInviteGroup(activeGroup)} onLeave={()=>handleLeaveGroup(activeGroup)} onTransfer={()=>handleTransferGroup(activeGroup)} onRemoveMember={member=>handleRemoveGroupMember(activeGroup,member)} onSetAdmin={member=>handleSetGroupMemberAdmin(activeGroup,member,true)} onSetMember={member=>handleSetGroupMemberAdmin(activeGroup,member,false)} members={groupMembers} onShowMembers={()=>requestGroupMembers(activeGroup.id)}/>:activeDm?<DirectMessageWindow user={activeDm} messages={dmMessages.filter(m=>!hiddenMessageIds.includes(m.id))} myId={myUserId} connState={connState} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")} onSend={(content,replyToId)=>sendDirectMessage(activeDm.id,content,replyToId)} onEdit={handleEditDirectMessage} onDeleteMessage={handleDeleteDirectMessage} onForward={handleForwardMessage} onReact={sendDmReaction} onBackToRoom={()=>setActiveDm(null)}/>:<ChatWindow messages={messages.filter(m=>!hiddenMessageIds.includes(m.id))} myId={myUserId} currentRoom={currentRoom} typingUsers={typingUsers} onSend={handleSend} onEdit={handleEditRoomMessage} onDeleteMessage={handleDeleteRoomMessage} onForward={handleForwardMessage} onTyping={handleTyping} onReaction={handleReaction} connState={connState} onMenuOpen={()=>setMobileSidebar(true)} theme={theme} onToggleTheme={()=>setTheme(v=>v==="dark"?"light":"dark")}/>}
     </main>
