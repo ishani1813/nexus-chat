@@ -786,6 +786,38 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "message_pin": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const { scope, messageId, pinned, conversationId, groupId } = msg;
+        if (!["room", "dm", "group"].includes(scope) || typeof messageId !== "string" || !messageId || messageId.length > 128 || typeof pinned !== "boolean") {
+          send(ws, { type: "error", message: "Invalid pin request." }); return;
+        }
+        try {
+          if (scope === "room") {
+            const ok = await db.setMessagePinned("room", messageId, session.room, pinned);
+            if (!ok) { send(ws, { type: "error", message: "Message not found or already deleted." }); return; }
+            broadcast(session.room, { type: "message_pinned", scope: "room", messageId, pinned, room: session.room });
+          } else if (scope === "dm") {
+            if (typeof conversationId !== "string" || !session.activeDmUserId || conversationId !== getConversationId(session.userId, session.activeDmUserId)) {
+              send(ws, { type: "error", message: "Open the direct conversation before pinning." }); return;
+            }
+            const ok = await db.setMessagePinned("dm", messageId, conversationId, pinned);
+            if (!ok) { send(ws, { type: "error", message: "Message not found or already deleted." }); return; }
+            for (const recipientSession of sessions.values()) if (recipientSession.userId === session.userId || recipientSession.userId === session.activeDmUserId)
+              send(recipientSession.ws, { type: "message_pinned", scope: "dm", messageId, pinned, conversationId });
+          } else {
+            if (typeof groupId !== "string" || !await db.isGroupMember(groupId, session.userId)) {
+              send(ws, { type: "error", message: "Group access denied." }); return;
+            }
+            const ok = await db.setMessagePinned("group", messageId, groupId, pinned);
+            if (!ok) { send(ws, { type: "error", message: "Message not found or already deleted." }); return; }
+            for (const recipientSession of sessions.values()) if (await db.isGroupMember(groupId, recipientSession.userId))
+              send(recipientSession.ws, { type: "message_pinned", scope: "group", messageId, pinned, groupId });
+          }
+        } catch (err) { console.error("[message_pin] failed:", err); send(ws, { type: "error", message: "Could not update pinned message." }); }
+        break;
+      }
+
       case "message_delete": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const { scope, messageId, conversationId, groupId } = msg;
