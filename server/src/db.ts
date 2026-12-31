@@ -21,7 +21,7 @@ export interface Db {
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
   editMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, content: string, cutoff: string, scopeId: string): Promise<boolean>;
-  deleteMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, scopeId: string): Promise<boolean>;
+  deleteMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, scopeId: string, cutoff: string): Promise<boolean>;
   getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
   markDirectMessagesRead(conversationId: string, readerId: string, messageIds: string[]): Promise<string[]>;
   markRoomMessagesRead(room: RoomId, readerId: string, messageIds: string[]): Promise<string[]>;
@@ -107,11 +107,11 @@ function createSqliteDb(dbPath: string): Db {
       const result = db.prepare(`UPDATE ${table} SET content=?, edited=1 WHERE id=? AND ${ownerColumn}=? AND timestamp>? AND ${scopeColumn}=?`).run(content,messageId,userId,cutoff,scopeId);
       return result.changes === 1;
     },
-    async deleteMessage(kind, messageId, userId, scopeId) {
+    async deleteMessage(kind, messageId, userId, scopeId, cutoff) {
       const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
       const ownerColumn = kind === "room" ? "user_id" : "sender_id";
       const scopeColumn = kind === "room" ? "room" : kind === "dm" ? "conversation_id" : "group_id";
-      const result = db.prepare(`UPDATE ${table} SET content='This message was deleted', deleted=1 WHERE id=? AND ${ownerColumn}=? AND ${scopeColumn}=? AND deleted=0`).run(messageId,userId,scopeId);
+      const result = db.prepare(`UPDATE ${table} SET content='This message was deleted', deleted=1 WHERE id=? AND ${ownerColumn}=? AND ${scopeColumn}=? AND timestamp>? AND deleted=0`).run(messageId,userId,scopeId,cutoff);
       return result.changes === 1;
     },
     async insertDirectMessage(message) {
@@ -280,12 +280,12 @@ function createPostgresDb(connectionString: string): Db {
       const result = await pool.query(`UPDATE ${table} SET content=$1, edited=TRUE WHERE id=$2 AND ${ownerColumn}=$3 AND timestamp > $4 AND ${scopeColumn}=$5 RETURNING id`,[content,messageId,userId,cutoff,scopeId]);
       return (result.rowCount ?? 0) === 1;
     },
-    async deleteMessage(kind, messageId, userId, scopeId) {
+    async deleteMessage(kind, messageId, userId, scopeId, cutoff) {
       await ready;
       const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
       const ownerColumn = kind === "room" ? "user_id" : "sender_id";
       const scopeColumn = kind === "room" ? "room" : kind === "dm" ? "conversation_id" : "group_id";
-      const result = await pool.query(`UPDATE ${table} SET content='This message was deleted', deleted=TRUE WHERE id=$1 AND ${ownerColumn}=$2 AND ${scopeColumn}=$3 AND deleted=FALSE RETURNING id`,[messageId,userId,scopeId]);
+      const result = await pool.query(`UPDATE ${table} SET content='This message was deleted', deleted=TRUE WHERE id=$1 AND ${ownerColumn}=$2 AND ${scopeColumn}=$3 AND timestamp>$4 AND deleted=FALSE RETURNING id`,[messageId,userId,scopeId,cutoff]);
       return (result.rowCount ?? 0) === 1;
     },
     async insertDirectMessage(message) {

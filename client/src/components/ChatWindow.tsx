@@ -11,7 +11,7 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
 }
 interface ChatWindowProps {
   messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[];
-  onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void;
+  onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage,mode:"me"|"everyone")=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void;
 }
 export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,onDeleteMessage,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme}:ChatWindowProps) {
   const [input,setInput] = useState("");

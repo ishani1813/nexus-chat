@@ -794,14 +794,14 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         }
         try {
           if (scope === "room") {
-            const deleted = await db.deleteMessage("room", messageId, session.userId, session.room);
+            const deleted = await db.deleteMessage("room", messageId, session.userId, session.room, new Date(Date.now()-10*60*1000).toISOString());
             if (!deleted) { send(ws, { type: "error", message: "You can delete only your own messages in this channel." }); return; }
             broadcast(session.room, { type: "message_deleted", scope: "room", messageId, deleterId: session.userId, room: session.room });
           } else if (scope === "dm") {
             if (typeof conversationId !== "string" || !session.activeDmUserId || conversationId !== getConversationId(session.userId, session.activeDmUserId)) {
               send(ws, { type: "error", message: "Open the direct conversation before deleting." }); return;
             }
-            const deleted = await db.deleteMessage("dm", messageId, session.userId, conversationId);
+            const deleted = await db.deleteMessage("dm", messageId, session.userId, conversationId, new Date(Date.now()-10*60*1000).toISOString());
             if (!deleted) { send(ws, { type: "error", message: "You can delete only your own messages." }); return; }
             for (const recipientSession of sessions.values()) if (recipientSession.userId === session.userId || recipientSession.userId === session.activeDmUserId)
               send(recipientSession.ws, { type: "message_deleted", scope: "dm", messageId, deleterId: session.userId, conversationId });
@@ -809,7 +809,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
             if (typeof groupId !== "string" || !await db.isGroupMember(groupId, session.userId)) {
               send(ws, { type: "error", message: "Group access denied." }); return;
             }
-            const deleted = await db.deleteMessage("group", messageId, session.userId, groupId);
+            const deleted = await db.deleteMessage("group", messageId, session.userId, groupId, new Date(Date.now()-10*60*1000).toISOString());
             if (!deleted) { send(ws, { type: "error", message: "You can delete only your own messages." }); return; }
             for (const recipientSession of sessions.values()) if (await db.isGroupMember(groupId, recipientSession.userId))
               send(recipientSession.ws, { type: "message_deleted", scope: "group", messageId, deleterId: session.userId, groupId });
