@@ -11,9 +11,9 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
 }
 interface ChatWindowProps {
   messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[];
-  onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage,mode:"me"|"everyone")=>void; onPinMessage:(message:ChatMessage)=>void; onStarMessage:(message:ChatMessage)=>void; onForward:(message:ChatMessage)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void; onShowStarred:()=>void;
+  onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage,mode:"me"|"everyone")=>void; onPinMessage:(message:ChatMessage)=>void; onStarMessage:(message:ChatMessage)=>void; onForward:(message:ChatMessage)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void; onShowStarred:()=>void; onSearch:()=>void;
 }
-export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred}:ChatWindowProps) {
+export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {
   const [input,setInput] = useState("");
   const [now,setNow] = useState(Date.now());
   const [showEmojiPicker,setShowEmojiPicker] = useState(false);
@@ -52,7 +52,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
         <div className="nc-chat-subtitle">{meta.desc} · {messages.length} messages in this session</div>
       </div>
       <div className="nc-header-spacer"/>
-      <button type="button" className="nc-theme-toggle" onClick={onToggleTheme} aria-label={theme==="dark"?"Switch to day theme":"Switch to night theme"} title={theme==="dark"?"Day theme":"Night theme"}><span aria-hidden="true">{theme==="dark"?"☀️":"🌙"}</span><span className="nc-theme-label">{theme==="dark"?"Day":"Night"}</span></button><button type="button" className="nc-header-action" onClick={onShowStarred} title="Starred Messages" aria-label="Starred Messages">⭐</button>
+      <button type="button" className="nc-theme-toggle" onClick={onToggleTheme} aria-label={theme==="dark"?"Switch to day theme":"Switch to night theme"} title={theme==="dark"?"Day theme":"Night theme"}><span aria-hidden="true">{theme==="dark"?"☀️":"🌙"}</span><span className="nc-theme-label">{theme==="dark"?"Day":"Night"}</span></button><button type="button" className="nc-header-action" onClick={onShowStarred} title="Starred Messages" aria-label="Starred Messages">⭐</button><button type="button" className="nc-header-action" onClick={onSearch} title="Search Messages" aria-label="Search Messages">⌕</button>
       <div className="nc-live-pill"><span className="nc-status-dot"/>{connState === "connected" ? "LIVE" : connState.toUpperCase()}</div>
     </header>
 
