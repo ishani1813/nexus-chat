@@ -1,6 +1,18 @@
 import { useRef, useState } from "react";
 
 export const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
+export const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
+const DOCUMENT_TYPES: Record<string, string> = {
+  pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  txt:"text/plain",csv:"text/csv",rtf:"application/rtf",
+};
+export function isDocumentMessageContent(content: string): boolean {
+  return content.length <= MAX_DOCUMENT_MESSAGE_LENGTH && /^data:(?:application\\/(?:pdf|msword|vnd\\.openxmlformats-officedocument\\.(?:wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|vnd\\.ms-excel|vnd\\.ms-powerpoint|rtf)|text\\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+}
+export function isAttachmentMessageContent(content: string): boolean { return isImageMessageContent(content) || isDocumentMessageContent(content); }
+function attachmentName(content: string): string { const match=content.match(/;name=([^;]+);base64,/); try{return match?decodeURIComponent(match[1]):'Document';}catch{return 'Document';} }
 
 export function isImageMessageContent(content: string): boolean {
   return content.length <= MAX_IMAGE_MESSAGE_LENGTH &&
@@ -8,7 +20,7 @@ export function isImageMessageContent(content: string): boolean {
 }
 
 export function messagePreview(content: string): string {
-  return isImageMessageContent(content) ? "📷 Image" : content;
+  return isImageMessageContent(content) ? "📷 Image" : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
 }
 
 async function fileToDataUrl(blob: Blob): Promise<string> {
@@ -97,6 +109,19 @@ export function ImageAttachmentPreview({ src, onRemove }: {
     <button type="button" onClick={onRemove} aria-label="Remove attached image"
       style={{border:0,background:"transparent",color:"var(--text,#fff)",cursor:"pointer",fontSize:20}}>×</button>
   </div>;
+}
+
+export function DocumentAttachmentPicker({ onFileReady, disabled }: { onFileReady:(dataUrl:string)=>void; disabled:boolean }) {
+  const inputRef=useRef<HTMLInputElement>(null); const [loading,setLoading]=useState(false);
+  const chooseFile=async(file?:File)=>{ if(!file)return; setLoading(true); try {
+    const ext=file.name.split('.').pop()?.toLowerCase()||''; const mime=DOCUMENT_TYPES[ext];
+    if(!mime || (file.type && file.type!==mime && !(ext==='csv'&&file.type==='application/vnd.ms-excel'))) throw new Error('Choose PDF, Word, Excel, PowerPoint, TXT, CSV, or RTF.');
+    if(file.size>5*1024*1024) throw new Error('Documents must be 5 MB or smaller.');
+    const data=await fileToDataUrl(file); const comma=data.indexOf(','); if(comma<0) throw new Error('Could not prepare this document.');
+    onFileReady('data:'+mime+';name='+encodeURIComponent(file.name)+';base64,'+data.slice(comma+1));
+  } catch(error) { window.alert(error instanceof Error?error.message:'Could not prepare this document.'); } finally {setLoading(false);if(inputRef.current)inputRef.current.value='';} };
+  return <><input ref={inputRef} type='file' accept='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf' hidden onChange={event=>void chooseFile(event.target.files?.[0])}/>
+    <button type='button' className='nc-header-action' disabled={disabled||loading} onClick={()=>inputRef.current?.click()} aria-label='Attach document' title='Attach document'>{loading?'…':'📎'}</button></>;
 }
 
 export function MessageContent({ content }: { content: string }) {
