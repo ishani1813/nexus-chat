@@ -102,7 +102,7 @@ function createSqliteDb(dbPath: string): Db {
       const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
       const ownerColumn = kind === "room" ? "user_id" : "sender_id";
       const scopeColumn = kind === "room" ? "room" : kind === "dm" ? "conversation_id" : "group_id";
-      const result = db.prepare(`UPDATE ${table} SET content=?, edited=1 WHERE id=? AND ${ownerColumn}=? AND timestamp>=? AND ${scopeColumn}=?`).run(content,messageId,userId,cutoff,scopeId);
+      const result = db.prepare(`UPDATE ${table} SET content=?, edited=1 WHERE id=? AND ${ownerColumn}=? AND timestamp>? AND ${scopeColumn}=?`).run(content,messageId,userId,cutoff,scopeId);
       return result.changes === 1;
     },
     async insertDirectMessage(message) {
@@ -265,7 +265,7 @@ function createPostgresDb(connectionString: string): Db {
       const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
       const ownerColumn = kind === "room" ? "user_id" : "sender_id";
       const scopeColumn = kind === "room" ? "room" : kind === "dm" ? "conversation_id" : "group_id";
-      const result = await pool.query(`UPDATE ${table} SET content=$1, edited=TRUE WHERE id=$2 AND ${ownerColumn}=$3 AND timestamp >= $4 AND ${scopeColumn}=$5 RETURNING id`,[content,messageId,userId,cutoff,scopeId]);
+      const result = await pool.query(`UPDATE ${table} SET content=$1, edited=TRUE WHERE id=$2 AND ${ownerColumn}=$3 AND timestamp > $4 AND ${scopeColumn}=$5 RETURNING id`,[content,messageId,userId,cutoff,scopeId]);
       return (result.rowCount ?? 0) === 1;
     },
     async insertDirectMessage(message) {
