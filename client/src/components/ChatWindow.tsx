@@ -56,6 +56,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
       <div className="nc-live-pill"><span className="nc-status-dot"/>{connState === "connected" ? "LIVE" : connState.toUpperCase()}</div>
     </header>
 
+    {messages.some(m=>m.pinned&&!m.deleted)&&<div aria-label="Pinned messages" style={{display:"flex",alignItems:"center",gap:8,padding:"9px 16px",borderBottom:"1px solid var(--border,rgba(150,150,170,.2))",background:"var(--panel,rgba(120,100,180,.08))",overflowX:"auto"}}><span style={{flexShrink:0}}>📌</span>{messages.filter(m=>m.pinned&&!m.deleted).map(m=><button key={m.id} type="button" onClick={()=>document.getElementById("nc-message-"+m.id)?.scrollIntoView({behavior:"smooth",block:"center"})} title="Jump to pinned message" style={{flexShrink:0,maxWidth:280,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",border:0,borderRadius:8,padding:"6px 10px",background:"var(--surface-raised,rgba(130,110,190,.14))",color:"var(--text,inherit)",textAlign:"left",cursor:"pointer",fontSize:12}}><strong>{m.username}: </strong>{m.content}</button>)}</div>}
     <div className="nc-messages">
       {messages.length === 0 ? <div className="nc-empty">
         <div className="nc-empty-icon">{meta.icon}</div>
@@ -63,7 +64,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
         <p>This is the beginning of #{currentRoom}. Start the conversation.</p>
       </div> : <>
         <div className="nc-date-divider"><span>Conversation</span></div>
-        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo} onEdit={onEdit} onDelete={onDeleteMessage} onPin={onPinMessage} onForward={onForward} now={now}/>)}
+        {messages.map((msg,i)=><div id={"nc-message-"+msg.id} key={msg.id || msg.clientMsgId || i}><MessageBubble message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo} onEdit={onEdit} onDelete={onDeleteMessage} onPin={onPinMessage} onForward={onForward} now={now}/></div>)}
       </>}
       <div ref={bottomRef}/>
     </div>
