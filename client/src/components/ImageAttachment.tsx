@@ -104,9 +104,9 @@ export function ImageAttachmentPreview({ src, onRemove }: {
   return <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",marginBottom:8,
     borderRadius:10,border:"1px solid var(--border,rgba(150,150,170,.2))",
     background:"var(--panel,rgba(120,100,180,.08))",width:"fit-content",maxWidth:"100%"}}>
-    <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} />
-    <span style={{fontSize:12,opacity:.75}}>Image ready to send</span>
-    <button type="button" onClick={onRemove} aria-label="Remove attached image"
+    {isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>📎</span>}
+    <span style={{fontSize:12,opacity:.75,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{isDocumentMessageContent(src) ? attachmentName(src) : "Image ready to send"}</span>
+    <button type="button" onClick={onRemove} aria-label="Remove attachment"
       style={{border:0,background:"transparent",color:"var(--text,#fff)",cursor:"pointer",fontSize:20}}>×</button>
   </div>;
 }
@@ -130,6 +130,12 @@ export function MessageContent({ content }: { content: string }) {
       <img src={content} alt="Shared image" loading="lazy" decoding="async"
         style={{display:"block",maxWidth:"min(320px,70vw)",maxHeight:320,width:"auto",height:"auto",
           objectFit:"contain",borderRadius:9,cursor:"zoom-in"}} />
+    </a>;
+  }
+  if (isDocumentMessageContent(content)) {
+    const mime=content.slice(5,content.indexOf(";name=")), name=attachmentName(content), data=content.slice(content.indexOf(";base64,")+8);
+    return <a href={"data:"+mime+";base64,"+data} download={name} style={{display:"flex",alignItems:"center",gap:10,minWidth:190,maxWidth:"min(320px,70vw)",padding:"11px 13px",borderRadius:9,border:"1px solid var(--border,rgba(150,150,170,.25))",background:"var(--panel,rgba(120,100,180,.08))",color:"var(--text,inherit)",textDecoration:"none"}}>
+      <span aria-hidden="true" style={{fontSize:25}}>📄</span><span style={{minWidth:0,flex:1,fontSize:13,overflowWrap:"anywhere"}}><strong>{name}</strong><small style={{display:"block",opacity:.65,marginTop:3}}>Document · Download</small></span><span aria-hidden="true">↓</span>
     </a>;
   }
   return <span style={{whiteSpace:"pre-wrap"}}>{content}</span>;
