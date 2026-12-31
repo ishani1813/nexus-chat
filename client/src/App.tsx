@@ -235,7 +235,7 @@ export default function App() {
     const forwardedContent="↪ Forwarded from "+originalSender+"\n"+message.content;
     if(target.key.startsWith("dm:")){const id=target.key.slice(3);if(!sendDirectMessage(id,forwardedContent))setErrorBanner("Could not forward message. Please try again.");}
     else if(target.key.startsWith("group:")){const id=target.key.slice(6);if(!sendGroupMessage(id,forwardedContent))setErrorBanner("Could not forward message. Please try again.");}
-    else {const room=target.key.slice(5) as RoomId;const clientMsgId=genClientId();sendMessage(forwardedContent,clientMsgId);}
+    else {const room=target.key.slice(5) as RoomId;switchRoom(room);const clientMsgId=genClientId();sendMessage(forwardedContent,clientMsgId);}
     setErrorBanner("Message forwarded.");
   },[myUserId,connState,dmUsers,groups,rooms,sendDirectMessage,sendGroupMessage,sendMessage]);
   const handleReaction = useCallback((messageId:string,emoji:string)=>sendReaction(messageId,emoji),[sendReaction]);
