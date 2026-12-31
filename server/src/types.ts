@@ -14,6 +14,7 @@ export interface ChatMessage {
   replyToId: string | null;
   delivered?: boolean;
   read?: boolean;
+  edited?: boolean;
 }
 
 export interface UserSummary {
