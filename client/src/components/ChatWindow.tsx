@@ -15,6 +15,7 @@ interface ChatWindowProps {
 }
 export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme}:ChatWindowProps) {
   const [input,setInput] = useState("");
+  const [now,setNow] = useState(Date.now());
   const [showEmojiPicker,setShowEmojiPicker] = useState(false);
   const [typing,setTyping] = useState(false);
   const [replyTo,setReplyTo] = useState<ChatMessage|null>(null);
@@ -25,6 +26,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
   const canSend = connState === "connected" && input.trim().length > 0;
 
   useEffect(()=>{bottomRef.current?.scrollIntoView({behavior:"smooth"});},[messages]);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[]);
   useEffect(()=>()=>clearTimeout(typingTimer.current),[]);
   const handleInput = useCallback((val:string)=>{
     setInput(val);
@@ -61,7 +63,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
         <p>This is the beginning of #{currentRoom}. Start the conversation.</p>
       </div> : <>
         <div className="nc-date-divider"><span>Conversation</span></div>
-        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo} onEdit={onEdit}/>)}
+        {messages.map((msg,i)=><MessageBubble key={msg.id || msg.clientMsgId || i} message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo} onEdit={onEdit} now={now}/>)}
       </>}
       <div ref={bottomRef}/>
     </div>
