@@ -9,7 +9,7 @@ const DOCUMENT_TYPES: Record<string, string> = {
   txt:"text/plain",csv:"text/csv",rtf:"application/rtf",
 };
 export function isDocumentMessageContent(content: string): boolean {
-  return content.length <= MAX_DOCUMENT_MESSAGE_LENGTH && /^data:(?:application\\/(?:pdf|msword|vnd\\.openxmlformats-officedocument\\.(?:wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|vnd\\.ms-excel|vnd\\.ms-powerpoint|rtf)|text\\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+  return content.length <= MAX_DOCUMENT_MESSAGE_LENGTH && /^data:(?:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|text\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 export function isAttachmentMessageContent(content: string): boolean { return isImageMessageContent(content) || isDocumentMessageContent(content); }
 function attachmentName(content: string): string { const match=content.match(/;name=([^;]+);base64,/); try{return match?decodeURIComponent(match[1]):'Document';}catch{return 'Document';} }
