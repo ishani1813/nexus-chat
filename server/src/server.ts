@@ -818,6 +818,13 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "starred_messages_list": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        try { send(ws, { type: "starred_messages_list", messages: await db.listStarredMessages(session.userId) }); }
+        catch (err) { console.error("[starred_messages_list] failed:", err); send(ws, { type: "error", message: "Could not load starred messages." }); }
+        break;
+      }
+
       case "message_star": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const { scope, messageId, starred, conversationId, groupId } = msg;
