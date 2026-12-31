@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 export const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
 export const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
+export const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
 const DOCUMENT_TYPES: Record<string, string> = {
   pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -11,7 +12,13 @@ const DOCUMENT_TYPES: Record<string, string> = {
 export function isDocumentMessageContent(content: string): boolean {
   return content.length <= MAX_DOCUMENT_MESSAGE_LENGTH && /^data:(?:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|text\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
-export function isAttachmentMessageContent(content: string): boolean { return isImageMessageContent(content) || isDocumentMessageContent(content); }
+export function isVideoMessageContent(content: string): boolean {
+  return content.length <= MAX_VIDEO_MESSAGE_LENGTH &&
+    /^data:video\/(?:mp4|webm|quicktime);name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+}
+export function isAttachmentMessageContent(content: string): boolean {
+  return isImageMessageContent(content) || isDocumentMessageContent(content) || isVideoMessageContent(content);
+}
 function attachmentName(content: string): string { const match=content.match(/;name=([^;]+);base64,/); try{return match?decodeURIComponent(match[1]):'Document';}catch{return 'Document';} }
 
 export function isImageMessageContent(content: string): boolean {
@@ -20,14 +27,14 @@ export function isImageMessageContent(content: string): boolean {
 }
 
 export function messagePreview(content: string): string {
-  return isImageMessageContent(content) ? "📷 Image" : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
+  return isImageMessageContent(content) ? "📷 Image" : isVideoMessageContent(content) ? "🎬 " + attachmentName(content) : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
 }
 
 async function fileToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read the image."));
+    reader.onerror = () => reject(new Error("Could not read the file."));
     reader.readAsDataURL(blob);
   });
 }
@@ -104,8 +111,8 @@ export function ImageAttachmentPreview({ src, onRemove }: {
   return <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",marginBottom:8,
     borderRadius:10,border:"1px solid var(--border,rgba(150,150,170,.2))",
     background:"var(--panel,rgba(120,100,180,.08))",width:"fit-content",maxWidth:"100%"}}>
-    {isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>📎</span>}
-    <span style={{fontSize:12,opacity:.75,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{isDocumentMessageContent(src) ? attachmentName(src) : "Image ready to send"}</span>
+    {isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>{isVideoMessageContent(src)?"🎬":"📎"}</span>}
+    <span style={{fontSize:12,opacity:.75,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{isDocumentMessageContent(src)||isVideoMessageContent(src) ? attachmentName(src) : "Image ready to send"}</span>
     <button type="button" onClick={onRemove} aria-label="Remove attachment"
       style={{border:0,background:"transparent",color:"var(--text,#fff)",cursor:"pointer",fontSize:20}}>×</button>
   </div>;
@@ -124,7 +131,28 @@ export function DocumentAttachmentPicker({ onFileReady, disabled }: { onFileRead
     <button type='button' className='nc-header-action' disabled={disabled||loading} onClick={()=>inputRef.current?.click()} aria-label='Attach document' title='Attach document'>{loading?'…':'📎'}</button></>;
 }
 
+export function VideoAttachmentPicker({ onVideoReady, disabled }: { onVideoReady:(dataUrl:string)=>void; disabled:boolean }) {
+  const inputRef=useRef<HTMLInputElement>(null); const [loading,setLoading]=useState(false);
+  const chooseVideo=async(file?:File)=>{ if(!file)return; setLoading(true); try {
+    const ext=file.name.split('.').pop()?.toLowerCase()||'';
+    const mimeByExtension:Record<string,string>={mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime'};
+    const mime=mimeByExtension[ext];
+    if(!mime || (file.type && file.type!==mime && !(ext==='mov'&&file.type==='video/mp4'))) throw new Error('Choose an MP4, WebM, or MOV video.');
+    if(file.size>10*1024*1024) throw new Error('Videos must be 10 MB or smaller.');
+    const data=await fileToDataUrl(file); const comma=data.indexOf(','); if(comma<0) throw new Error('Could not prepare this video.');
+    onVideoReady('data:'+mime+';name='+encodeURIComponent(file.name)+';base64,'+data.slice(comma+1));
+  } catch(error) { window.alert(error instanceof Error?error.message:'Could not prepare this video.'); } finally {setLoading(false);if(inputRef.current)inputRef.current.value='';} };
+  return <><input ref={inputRef} type='file' accept='video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov' hidden onChange={event=>void chooseVideo(event.target.files?.[0])}/>
+    <button type='button' className='nc-header-action' disabled={disabled||loading} onClick={()=>inputRef.current?.click()} aria-label='Attach video' title='Attach video'>{loading?'…':'🎬'}</button></>;
+}
+
 export function MessageContent({ content }: { content: string }) {
+  if (isVideoMessageContent(content)) {
+    const mime=content.slice(5,content.indexOf(";name=")), name=attachmentName(content), data=content.slice(content.indexOf(";base64,")+8);
+    return <video controls playsInline preload="metadata" aria-label={"Shared video: "+name}
+      style={{display:"block",maxWidth:"min(360px,70vw)",maxHeight:320,width:"100%",borderRadius:9,background:"#000"}}
+      src={"data:"+mime+";base64,"+data}/>;
+  }
   if (isImageMessageContent(content)) {
     return <a href={content} target="_blank" rel="noreferrer" aria-label="Open shared image">
       <img src={content} alt="Shared image" loading="lazy" decoding="async"

@@ -91,11 +91,14 @@ const MAX_HISTORY = 100;
 const MAX_MESSAGE_LENGTH = 2000; // characters
 const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
 const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
+const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
 function isAllowedMessageContent(content: string): boolean {
   if (content.length <= MAX_MESSAGE_LENGTH) return true;
   if (content.length <= MAX_IMAGE_MESSAGE_LENGTH && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(content)) return true;
-  return content.length <= MAX_DOCUMENT_MESSAGE_LENGTH &&
-    /^data:(?:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|text\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+  if (content.length <= MAX_DOCUMENT_MESSAGE_LENGTH &&
+    /^data:(?:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|text\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content)) return true;
+  return content.length <= MAX_VIDEO_MESSAGE_LENGTH &&
+    /^data:video\/(?:mp4|webm|quicktime);name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 const MSG_RATE_LIMIT = 10; // max chat messages per socket per window
 const MSG_RATE_WINDOW_MS = 1000;
