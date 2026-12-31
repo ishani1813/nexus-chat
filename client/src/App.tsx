@@ -231,7 +231,7 @@ export default function App() {
   const confirmForward = useCallback(()=>{
     if(!forwardingMessage||!forwardTarget||connState!=="connected")return;
     const originalSender=forwardingMessage.username||forwardingMessage.senderUsername||"Unknown";
-    const forwardedContent="↪ Forwarded from "+originalSender+"\\n"+forwardingMessage.content;
+    const forwardedContent="↪ Forwarded from "+originalSender+"\n"+forwardingMessage.content;
     const sent=forwardTarget.startsWith("dm:")
       ? sendDirectMessage(forwardTarget.slice(3),forwardedContent)
       : sendGroupMessage(forwardTarget.slice(6),forwardedContent);
