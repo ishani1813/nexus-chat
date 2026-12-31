@@ -69,6 +69,7 @@ export type ServerMessage =
   | { type: "message_deleted"; scope: "room" | "dm" | "group"; messageId: string; deleterId: string; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "message_pinned"; scope: "room" | "dm" | "group"; messageId: string; pinned: boolean; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "message_starred"; scope: "room" | "dm" | "group"; messageId: string; starred: boolean; room?: RoomId; conversationId?: string; groupId?: string }
+  | { type: "message_search_results"; query: string; messages: Array<{id:string;scope:"room"|"dm"|"group";scopeId:string;content:string;timestamp:string;senderUsername:string;contextName:string;otherUserId?:string}> }
   | { type: "starred_messages_list"; messages: Array<{id:string;scope:"room"|"dm"|"group";scopeId:string;content:string;timestamp:string;senderUsername:string;contextName:string;otherUserId?:string}> }
   | { type: "message_edited"; scope: "room" | "dm" | "group"; messageId: string; content: string; editorId: string; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "room_read"; room: RoomId; messageIds: string[]; readerId: string }
@@ -110,6 +111,7 @@ export type ClientMessage =
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }
   | { type: "message_pin"; scope: "room" | "dm" | "group"; messageId: string; pinned: boolean; conversationId?: string; groupId?: string }
   | { type: "message_star"; scope: "room" | "dm" | "group"; messageId: string; starred: boolean; conversationId?: string; groupId?: string }
+  | { type: "message_search"; query: string }
   | { type: "starred_messages_list" }
   | { type: "message_edit"; scope: "room" | "dm" | "group"; messageId: string; content: string; conversationId?: string; groupId?: string }
   | { type: "typing"; isTyping: boolean }

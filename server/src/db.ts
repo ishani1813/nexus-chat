@@ -13,6 +13,7 @@ export type GroupMessage = { id: string; groupId: string; senderId: string; send
 export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type GroupInvitation = { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string };
 export type StarredMessageRecord = { id:string; scope:"room"|"dm"|"group"; scopeId:string; content:string; timestamp:string; senderUsername:string; contextName:string; otherUserId?:string };
+export type MessageSearchRecord = { id:string; scope:"room"|"dm"|"group"; scopeId:string; content:string; timestamp:string; senderUsername:string; contextName:string; otherUserId?:string };
 
 export interface Db {
   ready: Promise<void>;
@@ -27,6 +28,7 @@ export interface Db {
   setMessageStarred(kind: "room" | "dm" | "group", messageId: string, scopeId: string, userId: string, starred: boolean): Promise<boolean>;
   listStarredMessageIds(userId: string, kind: "room" | "dm" | "group", scopeId: string): Promise<string[]>;
   listStarredMessages(userId: string): Promise<StarredMessageRecord[]>;
+  searchMessages(userId: string, query: string, limit?: number): Promise<MessageSearchRecord[]>;
   getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
   markDirectMessagesRead(conversationId: string, readerId: string, messageIds: string[]): Promise<string[]>;
   markRoomMessagesRead(room: RoomId, readerId: string, messageIds: string[]): Promise<string[]>;
@@ -137,6 +139,17 @@ function createSqliteDb(dbPath: string): Db {
     },
     async listStarredMessageIds(userId,kind,scopeId) {return (db.prepare("SELECT message_id FROM starred_messages WHERE user_id=? AND scope=? AND scope_id=? ORDER BY created_at DESC").all(userId,kind,scopeId) as Array<{message_id:string}>).map(row=>row.message_id);},
     async listStarredMessages(userId) { const sql = "SELECT sm.message_id AS id,sm.scope,sm.scope_id AS scopeId,m.content,m.timestamp,m.username AS senderUsername,sm.scope_id AS contextName,NULL AS otherUserId FROM starred_messages sm JOIN messages m ON m.id=sm.message_id WHERE sm.user_id=? AND sm.scope='room' AND m.deleted=0 UNION ALL SELECT sm.message_id AS id,sm.scope,sm.scope_id AS scopeId,m.content,m.timestamp,m.sender_username AS senderUsername,u.username AS contextName,u.id AS otherUserId FROM starred_messages sm JOIN direct_messages m ON m.id=sm.message_id JOIN users u ON u.id=CASE WHEN m.sender_id=? THEN m.recipient_id ELSE m.sender_id END WHERE sm.user_id=? AND sm.scope='dm' AND m.deleted=0 AND (m.sender_id=? OR m.recipient_id=?) UNION ALL SELECT sm.message_id AS id,sm.scope,sm.scope_id AS scopeId,m.content,m.timestamp,m.sender_username AS senderUsername,g.name AS contextName,NULL AS otherUserId FROM starred_messages sm JOIN group_messages m ON m.id=sm.message_id JOIN groups g ON g.id=m.group_id JOIN group_members gm ON gm.group_id=g.id AND gm.user_id=? WHERE sm.user_id=? AND sm.scope='group' AND m.deleted=0 ORDER BY timestamp DESC"; return db.prepare(sql).all(userId,userId,userId,userId,userId,userId,userId) as StarredMessageRecord[]; },
+    async searchMessages(userId, query, limit=50) {
+      const term = `%${query.toLowerCase()}%`;
+      const rows = db.prepare(`SELECT * FROM (
+        SELECT m.id,'room' AS scope,m.room AS scopeId,m.content,m.timestamp,m.username AS senderUsername,m.room AS contextName,NULL AS otherUserId FROM messages m WHERE m.deleted=0 AND lower(m.content) LIKE ?
+        UNION ALL
+        SELECT m.id,'dm' AS scope,m.conversation_id AS scopeId,m.content,m.timestamp,m.sender_username AS senderUsername,u.username AS contextName,u.id AS otherUserId FROM direct_messages m JOIN users u ON u.id=CASE WHEN m.sender_id=? THEN m.recipient_id ELSE m.sender_id END WHERE m.deleted=0 AND (m.sender_id=? OR m.recipient_id=?) AND lower(m.content) LIKE ?
+        UNION ALL
+        SELECT m.id,'group' AS scope,m.group_id AS scopeId,m.content,m.timestamp,m.sender_username AS senderUsername,g.name AS contextName,NULL AS otherUserId FROM group_messages m JOIN groups g ON g.id=m.group_id JOIN group_members gm ON gm.group_id=m.group_id AND gm.user_id=? WHERE m.deleted=0 AND lower(m.content) LIKE ?
+      ) ORDER BY timestamp DESC LIMIT ?`).all(term,userId,userId,userId,term,userId,term,limit) as MessageSearchRecord[];
+      return rows;
+    },
     async insertDirectMessage(message) {
       db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read, reply_to_id, reply_to_content, reply_to_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ? 1 : 0, message.read ? 1 : 0, message.replyToId ?? null, message.replyToContent ?? null, message.replyToUsername ?? null);
     },
@@ -306,6 +319,18 @@ function createPostgresDb(connectionString: string): Db {
       await ready;const result=await pool.query<{message_id:string}>("SELECT message_id FROM starred_messages WHERE user_id=$1 AND scope=$2 AND scope_id=$3 ORDER BY created_at DESC",[userId,kind,scopeId]);return result.rows.map(row=>row.message_id);
     },
     async listStarredMessages(userId) { await ready; const sql = "SELECT sm.message_id AS id,sm.scope,sm.scope_id AS \"scopeId\",m.content,m.timestamp,m.username AS \"senderUsername\",sm.scope_id AS \"contextName\",NULL::text AS \"otherUserId\" FROM starred_messages sm JOIN messages m ON m.id=sm.message_id WHERE sm.user_id=$1 AND sm.scope='room' AND m.deleted=FALSE UNION ALL SELECT sm.message_id AS id,sm.scope,sm.scope_id AS \"scopeId\",m.content,m.timestamp,m.sender_username AS \"senderUsername\",u.username AS \"contextName\",u.id AS \"otherUserId\" FROM starred_messages sm JOIN direct_messages m ON m.id=sm.message_id JOIN users u ON u.id=CASE WHEN m.sender_id=$1 THEN m.recipient_id ELSE m.sender_id END WHERE sm.user_id=$1 AND sm.scope='dm' AND m.deleted=FALSE AND (m.sender_id=$1 OR m.recipient_id=$1) UNION ALL SELECT sm.message_id AS id,sm.scope,sm.scope_id AS \"scopeId\",m.content,m.timestamp,m.sender_username AS \"senderUsername\",g.name AS \"contextName\",NULL::text AS \"otherUserId\" FROM starred_messages sm JOIN group_messages m ON m.id=sm.message_id JOIN groups g ON g.id=m.group_id JOIN group_members gm ON gm.group_id=g.id AND gm.user_id=$1 WHERE sm.user_id=$1 AND sm.scope='group' AND m.deleted=FALSE ORDER BY timestamp DESC"; const result=await pool.query<StarredMessageRecord>(sql,[userId]); return result.rows; },
+    async searchMessages(userId, query, limit=50) {
+      await ready;
+      const term = `%${query}%`;
+      const sql = `SELECT * FROM (
+        SELECT m.id,'room' AS scope,m.room AS "scopeId",m.content,m.timestamp,m.username AS "senderUsername",m.room AS "contextName",NULL::text AS "otherUserId" FROM messages m WHERE m.deleted=FALSE AND m.content ILIKE $1
+        UNION ALL
+        SELECT m.id,'dm' AS scope,m.conversation_id AS "scopeId",m.content,m.timestamp,m.sender_username AS "senderUsername",u.username AS "contextName",u.id AS "otherUserId" FROM direct_messages m JOIN users u ON u.id=CASE WHEN m.sender_id=$2 THEN m.recipient_id ELSE m.sender_id END WHERE m.deleted=FALSE AND (m.sender_id=$2 OR m.recipient_id=$2) AND m.content ILIKE $1
+        UNION ALL
+        SELECT m.id,'group' AS scope,m.group_id AS "scopeId",m.content,m.timestamp,m.sender_username AS "senderUsername",g.name AS "contextName",NULL::text AS "otherUserId" FROM group_messages m JOIN groups g ON g.id=m.group_id JOIN group_members gm ON gm.group_id=m.group_id AND gm.user_id=$2 WHERE m.deleted=FALSE AND m.content ILIKE $1
+      ) results ORDER BY timestamp DESC LIMIT $3`;
+      const result=await pool.query<MessageSearchRecord>(sql,[term,userId,limit]); return result.rows;
+    },
     async createUser(user) {
       await ready;
       await pool.query("INSERT INTO users (id, username, password_hash, created_at) VALUES ($1, $2, $3, $4)", [user.id, user.username, user.passwordHash, new Date().toISOString()]);

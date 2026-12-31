@@ -222,6 +222,7 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const pinMessage = useCallback((scope:"room"|"dm"|"group",messageId:string,pinned:boolean,extra:{conversationId?:string;groupId?:string}={}) => rawSend({type:"message_pin",scope,messageId,pinned,...extra}),[rawSend]);
   const starMessage = useCallback((scope:"room"|"dm"|"group",messageId:string,starred:boolean,extra:{conversationId?:string;groupId?:string}={}) => rawSend({type:"message_star",scope,messageId,starred,...extra}),[rawSend]);
   const requestStarredMessages = useCallback(() => rawSend({type:"starred_messages_list"}),[rawSend]);
+  const searchMessages = useCallback((query:string) => rawSend({type:"message_search",query}),[rawSend]);
   const editMessage = useCallback((scope:"room"|"dm"|"group",messageId:string,content:string,extra:{conversationId?:string;groupId?:string}={}) => rawSend({type:"message_edit",scope,messageId,content,...extra}),[rawSend]);
 
   const sendReaction = useCallback(
@@ -250,5 +251,5 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const removeGroupMember = useCallback((groupId: string, memberId: string) => rawSend({ type: "group_remove_member", groupId, memberId }), [rawSend]);
   const setGroupMemberAdmin = useCallback((groupId: string, memberId: string, isAdmin: boolean) => rawSend({ type: "group_set_admin", groupId, memberId, isAdmin }), [rawSend]);
 
-  return { state, socketId, rtt, sendMessage, editMessage, deleteMessage, pinMessage, starMessage, requestStarredMessages, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, sendDmReaction, sendGroupReaction, requestGroups, createGroup, openGroup, requestGroupMembers, sendGroupMessage, markGroupMessagesRead, markRoomMessagesRead, markDirectMessagesRead, deleteGroup, inviteToGroup, requestGroupInvitations, respondToGroupInvitation, leaveGroup, transferGroupAdmin, removeGroupMember, setGroupMemberAdmin, logout };
+  return { state, socketId, rtt, sendMessage, editMessage, deleteMessage, pinMessage, starMessage, requestStarredMessages, searchMessages, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, sendDmReaction, sendGroupReaction, requestGroups, createGroup, openGroup, requestGroupMembers, sendGroupMessage, markGroupMessagesRead, markRoomMessagesRead, markDirectMessagesRead, deleteGroup, inviteToGroup, requestGroupInvitations, respondToGroupInvitation, leaveGroup, transferGroupAdmin, removeGroupMember, setGroupMemberAdmin, logout };
 }

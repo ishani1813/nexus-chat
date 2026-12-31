@@ -818,6 +818,15 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "message_search": {
+        if (!session) { send(ws,{type:"error",message:"Join a room first"}); return; }
+        const query = typeof msg.query === "string" ? msg.query.trim() : "";
+        if (query.length < 2 || query.length > 200) { send(ws,{type:"message_search_results",query,messages:[]}); return; }
+        try { send(ws,{type:"message_search_results",query,messages:await db.searchMessages(session.userId,query,50)}); }
+        catch(err) { console.error("[message_search] failed:",err); send(ws,{type:"error",message:"Could not search messages."}); }
+        break;
+      }
+
       case "starred_messages_list": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         try { send(ws, { type: "starred_messages_list", messages: await db.listStarredMessages(session.userId) }); }
