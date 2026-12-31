@@ -15,7 +15,7 @@ function renderGroupContent(content:string,members:GroupMember[]){
   });
 }
 
-export function GroupChatWindow({group,messages,members,myId,connState,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onReact,onBack,onDelete,onInvite,onLeave,onTransfer,onShowMembers,onRemoveMember,onSetAdmin,onSetMember,theme,onToggleTheme,onShowStarred}:Props){
+export function GroupChatWindow({group,messages,members,myId,connState,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onReact,onBack,onDelete,onInvite,onLeave,onTransfer,onShowMembers,onRemoveMember,onSetAdmin,onSetMember,theme,onToggleTheme,onShowStarred,onSearch}:Props){
   const [input,setInput]=useState(""); const [now,setNow]=useState(Date.now()); const [showEmojiPicker,setShowEmojiPicker]=useState(false); const [replyingTo,setReplyingTo]=useState<GroupMessage|null>(null); const [deleteTarget,setDeleteTarget]=useState<string|null>(null); const [showMembers,setShowMembers]=useState(false); const bottom=useRef<HTMLDivElement>(null);
   const mentionMatch=input.match(/(?:^|\\s)@([a-zA-Z0-9_.-]*)$/);
   const mentionQuery=mentionMatch?.[1]??null;
