@@ -11,8 +11,8 @@ function DeliveryBadge({status}:{status?:DeliveryStatus}) {
   const value = status ? DELIVERY_MAP[status] : undefined;
   return value ? <span className="nc-delivery" style={{color:value.color}}>{value.icon}</span> : null;
 }
-interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;onEdit:(message:ChatMessage)=>void;}
-export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdit}:MessageBubbleProps) {
+interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;onEdit:(message:ChatMessage)=>void;now:number;}
+export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdit,now}:MessageBubbleProps) {
   if(message.type==="system") return <div className="nc-system-message">{message.content}</div>;
   const isMine = message.userId===myId || message.isMine;
   const grouped = shouldGroup(prevMessage,message);
@@ -34,7 +34,7 @@ export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdi
       {!grouped&&<div className="nc-message-meta"><span className="nc-message-author">{isMine?"You":message.username}</span><span className="nc-message-time">{formatTime(message.timestamp)}</span></div>}
       {message.replyToId&&<div className="nc-reply-reference">↪ Replying to a message</div>}{message.edited&&<span style={{fontSize:11,opacity:.65,marginLeft:6}}>(edited)</span> }
       <div className={`nc-message-bubble ${isEmojiOnly ? "nc-emoji-only" : ""}`} style={isEmojiOnly ? {fontSize: "2.6rem", lineHeight: 1.25, background: "transparent", padding: "2px 4px", boxShadow: "none"} : undefined}>{message.content}</div>
-      <div style={{display:"flex",gap:8,alignItems:"center"}}><button type="button" className="nc-reply-action" onClick={()=>onReply(message)} aria-label="Reply to message">↩ Reply</button>{isMine&&Date.now()-new Date(message.timestamp).getTime()<=10*60*1000&&<button type="button" className="nc-reply-action" onClick={()=>onEdit(message)} aria-label="Edit message">✎ Edit</button>}</div>
+      <div style={{display:"flex",gap:8,alignItems:"center"}}><button type="button" className="nc-reply-action" onClick={()=>onReply(message)} aria-label="Reply to message">↩ Reply</button>{isMine&&now-new Date(message.timestamp).getTime()<10*60*1000 && now>=new Date(message.timestamp).getTime()&&<button type="button" className="nc-reply-action" onClick={()=>onEdit(message)} aria-label="Edit message">✎ Edit</button>}</div>
       <div className="nc-reaction-row">
         {counts.map(({emoji,users})=><button key={emoji} type="button" className={`nc-reaction-chip ${users.some(user=>user.userId===myId)?"active":""}`} title={users.map(user=>user.username).join(", ")} onClick={()=>onReaction(message.id,emoji)}>{emoji} <span>{users.length}</span></button>)}
         <div className="nc-reaction-picker" aria-label="Add reaction">
