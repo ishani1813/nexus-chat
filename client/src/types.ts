@@ -21,9 +21,10 @@ export interface ChatMessage {
   isMine?: boolean;
   deliveryStatus?: DeliveryStatus;
   reactions?: MessageReaction[];
+  edited?: boolean;
 }
 
-export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; }
+export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; }
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
 export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; }
