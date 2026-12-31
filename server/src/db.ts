@@ -20,6 +20,7 @@ export interface Db {
   findUserByUsername(username: string): Promise<UserRow | undefined>;
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
+  editMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, content: string, cutoff: string): Promise<boolean>;
   getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
   markDirectMessagesRead(conversationId: string, readerId: string, messageIds: string[]): Promise<string[]>;
   markRoomMessagesRead(room: RoomId, readerId: string, messageIds: string[]): Promise<string[]>;
@@ -95,6 +96,12 @@ function createSqliteDb(dbPath: string): Db {
     },
     async listUsers(excludeUserId) {
       return db.prepare("SELECT id, username FROM users WHERE id <> ? ORDER BY username").all(excludeUserId) as Array<{ id: string; username: string }>;
+    },
+    async editMessage(kind, messageId, userId, content, cutoff) {
+      const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
+      const ownerColumn = kind === "room" ? "user_id" : "sender_id";
+      const result = db.prepare(`UPDATE ${table} SET content=? WHERE id=? AND ${ownerColumn}=? AND timestamp>=?`).run(content,messageId,userId,cutoff);
+      return result.changes === 1;
     },
     async insertDirectMessage(message) {
       db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read, reply_to_id, reply_to_content, reply_to_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ? 1 : 0, message.read ? 1 : 0, message.replyToId ?? null, message.replyToContent ?? null, message.replyToUsername ?? null);
@@ -247,6 +254,13 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const result = await pool.query<{ id: string; username: string }>("SELECT id, username FROM users WHERE id <> $1 ORDER BY username", [excludeUserId]);
       return result.rows;
+    },
+    async editMessage(kind, messageId, userId, content, cutoff) {
+      await ready;
+      const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
+      const ownerColumn = kind === "room" ? "user_id" : "sender_id";
+      const result = await pool.query(`UPDATE ${table} SET content=$1 WHERE id=$2 AND ${ownerColumn}=$3 AND timestamp >= $4 RETURNING id`,[content,messageId,userId,cutoff]);
+      return (result.rowCount ?? 0) === 1;
     },
     async insertDirectMessage(message) {
       await ready;
