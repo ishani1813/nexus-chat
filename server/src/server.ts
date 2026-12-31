@@ -313,7 +313,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           type: "joined",
           room,
           username,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, starred: (await db.listStarredMessageIds(session.userId,"room",room)).includes(message.id), reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, starred: (await db.listStarredMessageIds(authUser.id,"room",room)).includes(message.id), reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
