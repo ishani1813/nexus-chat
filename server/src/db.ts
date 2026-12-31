@@ -323,11 +323,11 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       const term = `%${query}%`;
       const sql = `SELECT * FROM (
-        SELECT m.id,'room' AS scope,m.room AS "scopeId",m.content,m.timestamp,m.username AS "senderUsername",m.room AS "contextName",NULL::text AS "otherUserId" FROM messages m WHERE m.deleted=FALSE AND m.content ILIKE $1
+        SELECT m.id,'room' AS scope,m.room AS "scopeId",m.content,m.timestamp,m.username AS "senderUsername",m.room AS "contextName",NULL::text AS "otherUserId" FROM messages m WHERE m.deleted=FALSE AND m.content NOT LIKE 'data:image/%' AND m.content ILIKE $1
         UNION ALL
-        SELECT m.id,'dm' AS scope,m.conversation_id AS "scopeId",m.content,m.timestamp,m.sender_username AS "senderUsername",u.username AS "contextName",u.id AS "otherUserId" FROM direct_messages m JOIN users u ON u.id=CASE WHEN m.sender_id=$2 THEN m.recipient_id ELSE m.sender_id END WHERE m.deleted=FALSE AND (m.sender_id=$2 OR m.recipient_id=$2) AND m.content ILIKE $1
+        SELECT m.id,'dm' AS scope,m.conversation_id AS "scopeId",m.content,m.timestamp,m.sender_username AS "senderUsername",u.username AS "contextName",u.id AS "otherUserId" FROM direct_messages m JOIN users u ON u.id=CASE WHEN m.sender_id=$2 THEN m.recipient_id ELSE m.sender_id END WHERE m.deleted=FALSE AND (m.sender_id=$2 OR m.recipient_id=$2) AND m.content NOT LIKE 'data:image/%' AND m.content ILIKE $1
         UNION ALL
-        SELECT m.id,'group' AS scope,m.group_id AS "scopeId",m.content,m.timestamp,m.sender_username AS "senderUsername",g.name AS "contextName",NULL::text AS "otherUserId" FROM group_messages m JOIN groups g ON g.id=m.group_id JOIN group_members gm ON gm.group_id=m.group_id AND gm.user_id=$2 WHERE m.deleted=FALSE AND m.content ILIKE $1
+        SELECT m.id,'group' AS scope,m.group_id AS "scopeId",m.content,m.timestamp,m.sender_username AS "senderUsername",g.name AS "contextName",NULL::text AS "otherUserId" FROM group_messages m JOIN groups g ON g.id=m.group_id JOIN group_members gm ON gm.group_id=m.group_id AND gm.user_id=$2 WHERE m.deleted=FALSE AND m.content NOT LIKE 'data:image/%' AND m.content ILIKE $1
       ) results ORDER BY timestamp DESC LIMIT $3`;
       const result=await pool.query<MessageSearchRecord>(sql,[term,userId,limit]); return result.rows;
     },
