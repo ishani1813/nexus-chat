@@ -58,6 +58,7 @@ export type ClientMessage =
   | { type: "message"; content: string; clientMsgId?: string; replyToId?: string | null }
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }
   | { type: "message_pin"; scope: "room" | "dm" | "group"; messageId: string; pinned: boolean; conversationId?: string; groupId?: string }
+  | { type: "message_star"; scope: "room" | "dm" | "group"; messageId: string; starred: boolean; conversationId?: string; groupId?: string }
   | { type: "message_edit"; scope: "room" | "dm" | "group"; messageId: string; content: string; conversationId?: string; groupId?: string }
   | { type: "reaction"; messageId: string; emoji: string }
   | { type: "dm_reaction"; messageId: string; emoji: string }
@@ -99,6 +100,7 @@ export type ServerMessage =
   | { type: "message"; message: ChatMessage }
   | { type: "message_deleted"; scope: "room" | "dm" | "group"; messageId: string; deleterId: string; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "message_pinned"; scope: "room" | "dm" | "group"; messageId: string; pinned: boolean; room?: RoomId; conversationId?: string; groupId?: string }
+  | { type: "message_starred"; scope: "room" | "dm" | "group"; messageId: string; starred: boolean; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "message_edited"; scope: "room" | "dm" | "group"; messageId: string; content: string; editorId: string; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "room_read"; room: RoomId; messageIds: string[]; readerId: string }
   | { type: "reaction_update"; messageId: string; reactions: import("./db").ReactionRecord[] }
