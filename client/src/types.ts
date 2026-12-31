@@ -65,6 +65,7 @@ export type ServerMessage =
       metrics: Metrics;
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "message_edited"; scope: "room" | "dm" | "group"; messageId: string; content: string; editorId: string; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "room_read"; room: RoomId; messageIds: string[]; readerId: string }
   | { type: "reaction_update"; messageId: string; reactions: MessageReaction[] }
   | {
@@ -101,6 +102,7 @@ export type ServerMessage =
 export type ClientMessage =
   | { type: "join"; username: string; room: RoomId }
   | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
+  | { type: "message_edit"; scope: "room" | "dm" | "group"; messageId: string; content: string; conversationId?: string; groupId?: string }
   | { type: "typing"; isTyping: boolean }
   | { type: "switch_room"; room: RoomId }
   | { type: "room_read"; room: RoomId; messageIds: string[] }
