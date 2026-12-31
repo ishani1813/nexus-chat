@@ -54,6 +54,7 @@ export interface Metrics {
 export type ClientMessage =
   | { type: "join"; token: string; room: RoomId }
   | { type: "message"; content: string; clientMsgId?: string; replyToId?: string | null }
+  | { type: "message_edit"; scope: "room" | "dm" | "group"; messageId: string; content: string; conversationId?: string; groupId?: string }
   | { type: "reaction"; messageId: string; emoji: string }
   | { type: "dm_reaction"; messageId: string; emoji: string }
   | { type: "group_reaction"; groupId: string; messageId: string; emoji: string }
@@ -92,6 +93,7 @@ export type ServerMessage =
       metrics: Metrics;
     }
   | { type: "message"; message: ChatMessage }
+  | { type: "message_edited"; scope: "room" | "dm" | "group"; messageId: string; content: string; editorId: string; room?: RoomId; conversationId?: string; groupId?: string }
   | { type: "room_read"; room: RoomId; messageIds: string[]; readerId: string }
   | { type: "reaction_update"; messageId: string; reactions: import("./db").ReactionRecord[] }
   | {
