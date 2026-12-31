@@ -7,9 +7,9 @@ import type { RoomId, ChatMessage } from "./types";
 const DB_PATH = process.env.NEXUS_DB_PATH || path.join(__dirname, "..", "data", "nexus-chat.db");
 type UserRow = { id: string; username: string; password_hash: string };
 export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
-export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; edited?: boolean; pinned?: boolean };
+export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; edited?: boolean; pinned?: boolean; starred?: boolean };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
-export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId: string | null; replyToContent: string | null; replyToUsername: string | null; delivered?: boolean; read?: boolean; edited?: boolean; pinned?: boolean };
+export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId: string | null; replyToContent: string | null; replyToUsername: string | null; delivered?: boolean; read?: boolean; edited?: boolean; pinned?: boolean; starred?: boolean };
 export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type GroupInvitation = { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string };
 
@@ -23,6 +23,8 @@ export interface Db {
   editMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, content: string, cutoff: string, scopeId: string): Promise<boolean>;
   deleteMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, scopeId: string, cutoff: string): Promise<boolean>;
   setMessagePinned(kind: "room" | "dm" | "group", messageId: string, scopeId: string, pinned: boolean): Promise<boolean>;
+  setMessageStarred(kind: "room" | "dm" | "group", messageId: string, scopeId: string, userId: string, starred: boolean): Promise<boolean>;
+  listStarredMessageIds(userId: string, kind: "room" | "dm" | "group", scopeId: string): Promise<string[]>;
   getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
   markDirectMessagesRead(conversationId: string, readerId: string, messageIds: string[]): Promise<string[]>;
   markRoomMessagesRead(room: RoomId, readerId: string, messageIds: string[]): Promise<string[]>;
@@ -72,6 +74,8 @@ function createSqliteDb(dbPath: string): Db {
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
+    CREATE TABLE IF NOT EXISTS starred_messages (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, message_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id, message_id));
+    CREATE INDEX IF NOT EXISTS idx_starred_messages_user ON starred_messages (user_id, created_at);
   `);
   const messageColumns = db.prepare("PRAGMA table_info(messages)").all() as Array<{ name: string }>;
   if (!messageColumns.some((column) => column.name === "reply_to_id")) {
@@ -122,6 +126,14 @@ function createSqliteDb(dbPath: string): Db {
       const result=db.prepare(`UPDATE ${table} SET pinned=? WHERE id=? AND ${scopeColumn}=? AND deleted=0`).run(pinned?1:0,messageId,scopeId);
       return result.changes===1;
     },
+    async setMessageStarred(kind,messageId,scopeId,userId,starred) {
+      const table=kind==="room"?"messages":kind==="dm"?"direct_messages":"group_messages";
+      const scopeColumn=kind==="room"?"room":kind==="dm"?"conversation_id":"group_id";
+      if(starred){const exists=db.prepare(`SELECT 1 FROM ${table} WHERE id=? AND ${scopeColumn}=? AND deleted=0`).get(messageId,scopeId);if(!exists)return false;db.prepare("INSERT INTO starred_messages (user_id,scope,scope_id,message_id,created_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,message_id) DO NOTHING").run(userId,kind,scopeId,messageId,new Date().toISOString());}
+      else db.prepare("DELETE FROM starred_messages WHERE user_id=? AND message_id=? AND scope=? AND scope_id=?").run(userId,messageId,kind,scopeId);
+      return true;
+    },
+    async listStarredMessageIds(userId,kind,scopeId) {return (db.prepare("SELECT message_id FROM starred_messages WHERE user_id=? AND scope=? AND scope_id=? ORDER BY created_at DESC").all(userId,kind,scopeId) as Array<{message_id:string}>).map(row=>row.message_id);},
     async insertDirectMessage(message) {
       db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read, reply_to_id, reply_to_content, reply_to_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ? 1 : 0, message.read ? 1 : 0, message.replyToId ?? null, message.replyToContent ?? null, message.replyToUsername ?? null);
     },
@@ -244,6 +256,8 @@ function createPostgresDb(connectionString: string): Db {
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
     CREATE INDEX IF NOT EXISTS idx_reactions_message ON reactions (message_id);
+    CREATE TABLE IF NOT EXISTS starred_messages (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, message_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id, message_id));
+    CREATE INDEX IF NOT EXISTS idx_starred_messages_user ON starred_messages (user_id, created_at);
   `).then(async () => {
     await pool.query("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT");
     await pool.query("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS reply_to_content TEXT");
@@ -275,6 +289,18 @@ function createPostgresDb(connectionString: string): Db {
       const scopeColumn=kind==="room"?"room":kind==="dm"?"conversation_id":"group_id";
       const result=await pool.query(`UPDATE ${table} SET pinned=$1 WHERE id=$2 AND ${scopeColumn}=$3 AND deleted=FALSE`,[pinned,messageId,scopeId]);
       return (result.rowCount??0)===1;
+    },
+    async setMessageStarred(kind,messageId,scopeId,userId,starred) {
+      await ready;
+      const table=kind==="room"?"messages":kind==="dm"?"direct_messages":"group_messages";
+      const scopeColumn=kind==="room"?"room":kind==="dm"?"conversation_id":"group_id";
+      const exists=await pool.query(`SELECT 1 FROM ${table} WHERE id=$1 AND ${scopeColumn}=$2 AND deleted=FALSE`,[messageId,scopeId]);
+      if(starred){if(!exists.rowCount)return false;await pool.query("INSERT INTO starred_messages (user_id,scope,scope_id,message_id,created_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT(user_id,message_id) DO NOTHING",[userId,kind,scopeId,messageId,new Date().toISOString()]);}
+      else await pool.query("DELETE FROM starred_messages WHERE user_id=$1 AND message_id=$2 AND scope=$3 AND scope_id=$4",[userId,messageId,kind,scopeId]);
+      return true;
+    },
+    async listStarredMessageIds(userId,kind,scopeId) {
+      await ready;const result=await pool.query<{message_id:string}>("SELECT message_id FROM starred_messages WHERE user_id=$1 AND scope=$2 AND scope_id=$3 ORDER BY created_at DESC",[userId,kind,scopeId]);return result.rows.map(row=>row.message_id);
     },
     async createUser(user) {
       await ready;
