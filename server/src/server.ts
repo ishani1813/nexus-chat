@@ -417,7 +417,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
         try {
           if (scope === "room") {
-            const edited = await db.editMessage("room", messageId, session.userId, content.trim(), cutoff);
+            const edited = await db.editMessage("room", messageId, session.userId, content.trim(), cutoff, session.room);
             if (!edited) { send(ws, { type: "error", message: "You can edit only your own messages within 10 minutes." }); return; }
             broadcast(session.room, { type: "message_edited", scope: "room", messageId, content: content.trim(), editorId: session.userId, room: session.room });
           } else if (scope === "dm") {
@@ -425,7 +425,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
                 conversationId !== getConversationId(session.userId, session.activeDmUserId)) {
               send(ws, { type: "error", message: "Open the direct conversation before editing." }); return;
             }
-            const edited = await db.editMessage("dm", messageId, session.userId, content.trim(), cutoff);
+            const edited = await db.editMessage("dm", messageId, session.userId, content.trim(), cutoff, conversationId);
             if (!edited) { send(ws, { type: "error", message: "You can edit only your own messages within 10 minutes." }); return; }
             for (const recipientSession of sessions.values()) {
               if (recipientSession.userId === session.userId || recipientSession.userId === session.activeDmUserId)
@@ -435,7 +435,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
             if (typeof groupId !== "string" || !await db.isGroupMember(groupId, session.userId)) {
               send(ws, { type: "error", message: "Group access denied." }); return;
             }
-            const edited = await db.editMessage("group", messageId, session.userId, content.trim(), cutoff);
+            const edited = await db.editMessage("group", messageId, session.userId, content.trim(), cutoff, groupId);
             if (!edited) { send(ws, { type: "error", message: "You can edit only your own messages within 10 minutes." }); return; }
             for (const recipientSession of sessions.values()) {
               if (await db.isGroupMember(groupId, recipientSession.userId))
