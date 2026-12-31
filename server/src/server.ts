@@ -89,6 +89,11 @@ const rooms = new Map<RoomId, Set<string>>(); // roomId   → Set<socketId>
 
 const MAX_HISTORY = 100;
 const MAX_MESSAGE_LENGTH = 2000; // characters
+const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
+function isAllowedMessageContent(content: string): boolean {
+  if (content.length <= MAX_MESSAGE_LENGTH) return true;
+  return content.length <= MAX_IMAGE_MESSAGE_LENGTH && /^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+}
 const MSG_RATE_LIMIT = 10; // max chat messages per socket per window
 const MSG_RATE_WINDOW_MS = 1000;
 
@@ -363,7 +368,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           return;
         }
         if (!content.trim()) return;
-        if (content.length > MAX_MESSAGE_LENGTH) {
+        if (!isAllowedMessageContent(content)) {
           send(ws, {
             type: "error",
             message: `Message too long (max ${MAX_MESSAGE_LENGTH} characters, got ${content.length}).`,
@@ -411,7 +416,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const { scope, messageId, content, conversationId, groupId } = msg;
         if (!["room", "dm", "group"].includes(scope) || typeof messageId !== "string" || messageId.length > 128 ||
-            typeof content !== "string" || !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
+            typeof content !== "string" || !content.trim() || !isAllowedMessageContent(content)) {
           send(ws, { type: "error", message: "Invalid message edit." }); return;
         }
         const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -483,7 +488,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
       case "dm_send": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const { targetUserId, content, replyToId } = msg;
-        if (typeof targetUserId !== "string" || targetUserId === session.userId || typeof content !== "string" || !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
+        if (typeof targetUserId !== "string" || targetUserId === session.userId || typeof content !== "string" || !content.trim() || !isAllowedMessageContent(content)) {
           send(ws, { type: "error", message: "Invalid private message" }); return;
         }
         if (isRateLimited(socketId)) { send(ws, { type: "error", message: "You're sending messages too fast. Slow down a bit." }); return; }
@@ -734,7 +739,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const { groupId, content } = msg;
         if (typeof groupId !== "string" || groupId.length > 128 || typeof content !== "string" ||
-            !content.trim() || content.length > MAX_MESSAGE_LENGTH) {
+            !content.trim() || !isAllowedMessageContent(content)) {
           send(ws, { type: "error", message: "Invalid group message." }); return;
         }
         if (isRateLimited(socketId)) {

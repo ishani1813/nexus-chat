@@ -2,6 +2,7 @@ import { useRef, useEffect, useState, useCallback } from "react";
 import { MessageBubble } from "./MessageBubble";
 import { ROOM_META } from "../utils/helpers";
 import type { ChatMessage, ConnState, RoomId, TypingUser } from "../types";
+import { ImageAttachmentPicker, ImageAttachmentPreview, messagePreview } from "./ImageAttachment";
 import EmojiPicker from "emoji-picker-react";
 
 function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
@@ -15,6 +16,7 @@ interface ChatWindowProps {
 }
 export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {
   const [input,setInput] = useState("");
+  const [attachedImage,setAttachedImage] = useState<string|null>(null);
   const [now,setNow] = useState(Date.now());
   const [showEmojiPicker,setShowEmojiPicker] = useState(false);
   const [typing,setTyping] = useState(false);
@@ -23,7 +25,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const meta = ROOM_META[currentRoom] || {icon:"◈",desc:""};
-  const canSend = connState === "connected" && input.trim().length > 0;
+  const canSend = connState === "connected" && (input.trim().length > 0 || !!attachedImage);
 
   useEffect(()=>{bottomRef.current?.scrollIntoView({behavior:"smooth"});},[messages]);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[]);
@@ -37,11 +39,11 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
   },[typing,onTyping]);
   const handleSend = useCallback(()=>{
     if(!canSend)return;
-    onSend(input.trim(),replyTo?.id??null);setInput("");setReplyTo(null);setShowEmojiPicker(false);
+    onSend(attachedImage || input.trim(),replyTo?.id??null);setInput("");setAttachedImage(null);setReplyTo(null);setShowEmojiPicker(false);
     if(inputRef.current){inputRef.current.style.height="auto";inputRef.current.focus();}
     clearTimeout(typingTimer.current);
     if(typing){setTyping(false);onTyping(false);}
-  },[canSend,input,onSend,replyTo,typing,onTyping]);
+  },[canSend,input,attachedImage,onSend,replyTo,typing,onTyping]);
 
   return <section className="nc-chat-panel">
     <header className="nc-chat-header">
@@ -70,7 +72,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
     </div>
 
     <div className="nc-composer-wrap" style={{position:"relative"}}>
-      {replyTo&&<div className="nc-reply-preview"><span>Replying to <strong>{replyTo.username}</strong>: {replyTo.content.slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
+      {replyTo&&<div className="nc-reply-preview"><span>Replying to <strong>{replyTo.username}</strong>: {messagePreview(replyTo.content).slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}{attachedImage&&<ImageAttachmentPreview src={attachedImage} onRemove={()=>setAttachedImage(null)}/>}
       <TypingIndicator typingUsers={typingUsers}/>
       {showEmojiPicker && <div style={{position:"absolute",bottom:"76px",right:"20px",zIndex:1000}}>
         <EmojiPicker
@@ -82,7 +84,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
         />
       </div>}
       <div className="nc-composer">
-        <button type="button" onClick={()=>setShowEmojiPicker(prev=>!prev)}
+        <ImageAttachmentPicker onImageReady={setAttachedImage} disabled={connState!=="connected"}/><button type="button" onClick={()=>setShowEmojiPicker(prev=>!prev)}
           disabled={connState!=="connected"} aria-label="Open emoji picker" aria-expanded={showEmojiPicker}
           style={{background:"transparent",border:0,padding:"6px",fontSize:22,cursor:"pointer",opacity:connState==="connected"?1:.4}}>
           😊
