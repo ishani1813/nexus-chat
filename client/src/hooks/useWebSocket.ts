@@ -215,7 +215,7 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
 
   const requestUserProfile = useCallback(() => rawSend({type:"profile_get"}),[rawSend]);
   const viewUserProfile = useCallback((userId:string) => rawSend({type:"profile_view",userId}),[rawSend]);
-  const updateUserProfile = useCallback((displayName:string,bio:string,status:string) => rawSend({type:"profile_update",displayName,bio,status}),[rawSend]);
+  const updateUserProfile = useCallback((displayName:string,bio:string,status:string,avatarDataUrl:string) => rawSend({type:"profile_update",displayName,bio,status,avatarDataUrl}),[rawSend]);
 
   const sendTyping = useCallback(
     (isTyping: boolean) => rawSend({ type: "typing", isTyping }),

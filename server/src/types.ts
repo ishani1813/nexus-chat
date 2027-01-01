@@ -57,7 +57,7 @@ export interface Metrics {
 export type ClientMessage =
   | { type: "profile_get" }
   | { type: "profile_view"; userId: string }
-  | { type: "profile_update"; displayName:string; bio:string; status:string }
+  | { type: "profile_update"; displayName:string; bio:string; status:string; avatarDataUrl:string }
   | { type: "join"; token: string; room: RoomId }
   | { type: "message"; content: string; clientMsgId?: string; replyToId?: string | null }
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }

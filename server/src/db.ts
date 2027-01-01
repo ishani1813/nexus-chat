@@ -6,7 +6,7 @@ import type { RoomId, ChatMessage } from "./types";
 
 const DB_PATH = process.env.NEXUS_DB_PATH || path.join(__dirname, "..", "data", "nexus-chat.db");
 type UserRow = { id: string; username: string; password_hash: string };
-export type UserProfile = { userId: string; username: string; displayName: string; bio: string; status: string };
+export type UserProfile = { userId: string; username: string; displayName: string; bio: string; status: string; avatarDataUrl: string };
 export type ReactionRecord = { messageId: string; userId: string; username: string; emoji: string };
 export type DirectMessage = { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; edited?: boolean; pinned?: boolean; starred?: boolean };
 export type GroupSummary = { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member" };
@@ -24,7 +24,7 @@ export interface Db {
   findUserByUsername(username: string): Promise<UserRow | undefined>;
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
   getUserProfile(userId: string): Promise<UserProfile | undefined>;
-  updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string }): Promise<UserProfile | undefined>;
+  updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string; avatarDataUrl: string }): Promise<UserProfile | undefined>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
   editMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, content: string, cutoff: string, scopeId: string): Promise<boolean>;
   deleteMessage(kind: "room" | "dm" | "group", messageId: string, userId: string, scopeId: string, cutoff: string): Promise<boolean>;
@@ -70,7 +70,7 @@ function createSqliteDb(dbPath: string): Db {
   db.pragma("journal_mode = WAL");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', avatar_data_url TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
@@ -91,6 +91,8 @@ function createSqliteDb(dbPath: string): Db {
     CREATE TABLE IF NOT EXISTS starred_messages (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, message_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id, message_id));
     CREATE INDEX IF NOT EXISTS idx_starred_messages_user ON starred_messages (user_id, created_at);
   `);
+  const profileColumns = db.prepare("PRAGMA table_info(user_profiles)").all() as Array<{name:string}>;
+  if (!profileColumns.some(column=>column.name==="avatar_data_url")) db.exec("ALTER TABLE user_profiles ADD COLUMN avatar_data_url TEXT NOT NULL DEFAULT ''");
   const messageColumns = db.prepare("PRAGMA table_info(messages)").all() as Array<{ name: string }>;
   if (!messageColumns.some((column) => column.name === "reply_to_id")) {
     db.exec("ALTER TABLE messages ADD COLUMN reply_to_id TEXT");
@@ -121,11 +123,11 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT id, username FROM users WHERE id <> ? ORDER BY username").all(excludeUserId) as Array<{ id: string; username: string }>;
     },
     async getUserProfile(userId) {
-      return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
+      return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
     },
     async updateUserProfile(userId,profile) {
-      db.prepare("INSERT INTO user_profiles (user_id,display_name,bio,status) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name,bio=excluded.bio,status=excluded.status").run(userId,profile.displayName,profile.bio,profile.status);
-      return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
+      db.prepare("INSERT INTO user_profiles (user_id,display_name,bio,status,avatar_data_url) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name,bio=excluded.bio,status=excluded.status,avatar_data_url=excluded.avatar_data_url").run(userId,profile.displayName,profile.bio,profile.status,profile.avatarDataUrl);
+      return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
     },
     async editMessage(kind, messageId, userId, content, cutoff, scopeId) {
       const table = kind === "room" ? "messages" : kind === "dm" ? "direct_messages" : "group_messages";
@@ -279,7 +281,8 @@ function createPostgresDb(connectionString: string): Db {
   const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 30000 });
   const ready = pool.query(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', avatar_data_url TEXT NOT NULL DEFAULT '');
+    ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS avatar_data_url TEXT NOT NULL DEFAULT '';
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE, edited BOOLEAN NOT NULL DEFAULT FALSE);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE, edited BOOLEAN NOT NULL DEFAULT FALSE);
@@ -370,13 +373,13 @@ function createPostgresDb(connectionString: string): Db {
     },
     async getUserProfile(userId) {
       await ready;
-      const result=await pool.query<UserProfile>(`SELECT u.id AS "userId",u.username,COALESCE(p.display_name,u.username) AS "displayName",COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1`,[userId]);
+      const result=await pool.query<UserProfile>(`SELECT u.id AS "userId",u.username,COALESCE(p.display_name,u.username) AS "displayName",COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1`,[userId]);
       return result.rows[0];
     },
     async updateUserProfile(userId,profile) {
       await ready;
-      await pool.query("INSERT INTO user_profiles (user_id,display_name,bio,status) VALUES ($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET display_name=EXCLUDED.display_name,bio=EXCLUDED.bio,status=EXCLUDED.status",[userId,profile.displayName,profile.bio,profile.status]);
-      const result=await pool.query<UserProfile>(`SELECT u.id AS "userId",u.username,COALESCE(p.display_name,u.username) AS "displayName",COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1`,[userId]);
+      await pool.query("INSERT INTO user_profiles (user_id,display_name,bio,status,avatar_data_url) VALUES ($1,$2,$3,$4,$5) ON CONFLICT(user_id) DO UPDATE SET display_name=EXCLUDED.display_name,bio=EXCLUDED.bio,status=EXCLUDED.status,avatar_data_url=EXCLUDED.avatar_data_url",[userId,profile.displayName,profile.bio,profile.status,profile.avatarDataUrl]);
+      const result=await pool.query<UserProfile>(`SELECT u.id AS "userId",u.username,COALESCE(p.display_name,u.username) AS "displayName",COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1`,[userId]);
       return result.rows[0];
     },
     async editMessage(kind, messageId, userId, content, cutoff, scopeId) {

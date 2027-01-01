@@ -311,8 +311,10 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const displayName=typeof msg.displayName==="string"?msg.displayName.trim():"";
         const bio=typeof msg.bio==="string"?msg.bio.trim():"";
         const status=typeof msg.status==="string"?msg.status.trim():"";
-        if(displayName.length<1||displayName.length>40||bio.length>160||status.length>60){send(ws,{type:"error",message:"Display name must be 1–40 characters, bio up to 160, and status up to 60."});return;}
-        const profile=await db.updateUserProfile(session.userId,{displayName,bio,status});
+        const avatarDataUrl=typeof msg.avatarDataUrl==="string"?msg.avatarDataUrl:"";
+        const validAvatar=!avatarDataUrl||(avatarDataUrl.length<=400000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(avatarDataUrl));
+        if(displayName.length<1||displayName.length>40||bio.length>160||status.length>60||!validAvatar){send(ws,{type:"error",message:"Invalid profile details or avatar. Please use an image under 300 KB."});return;}
+        const profile=await db.updateUserProfile(session.userId,{displayName,bio,status,avatarDataUrl});
         if(profile)send(ws,{type:"user_profile",profile});
         break;
       }

@@ -32,7 +32,7 @@ export interface GroupMember { id: string; username: string; role: "admin" | "me
 export interface GroupInvitation { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string; }
 export interface GroupMentionNotification { id:string; userId:string; groupId:string; groupName:string; messageId:string; senderUsername:string; content:string; createdAt:string; read:boolean; }
 
-export interface UserProfile { userId:string; username:string; displayName:string; bio:string; status:string; }
+export interface UserProfile { userId:string; username:string; displayName:string; bio:string; status:string; avatarDataUrl:string; }
 
 export interface UserSummary {
   id: string;
