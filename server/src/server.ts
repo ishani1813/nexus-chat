@@ -489,6 +489,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
         const conversationId = getConversationId(session.userId, target.id);
         session.activeDmUserId = target.id;
+        session.activeGroupId = undefined;
         const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
         const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
         if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
@@ -714,6 +715,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Invalid group" }); return;
         }
         session.activeDmUserId = undefined;
+        session.activeGroupId = msg.groupId;
         const group = await db.getGroup(msg.groupId, session.userId);
         if (!group) { send(ws, { type: "error", message: "Group not found or access denied." }); return; }
         const history = await db.getRecentGroupMessages(group.id, MAX_HISTORY);
@@ -975,16 +977,21 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
       // TYPING ────────────────────────────────────────────────────────────────
       case "typing": {
         if (!session) return;
-        broadcast(
-          session.room,
-          {
-            type: "typing",
-            userId: socketId,
-            username: session.username,
-            isTyping: !!msg.isTyping,
-          },
-          socketId
-        );
+        const isTyping = !!msg.isTyping;
+        if (session.activeDmUserId) {
+          const targetUserId = session.activeDmUserId;
+          const conversationId = getConversationId(session.userId, targetUserId);
+          for (const recipient of sessions.values()) {
+            const sameConversation = (recipient.userId === session.userId && recipient.activeDmUserId === targetUserId) || (recipient.userId === targetUserId && recipient.activeDmUserId === session.userId);
+            if (sameConversation && recipient.ws.readyState === WebSocket.OPEN) send(recipient.ws, { type: "typing", scope: "dm", conversationId, userId: session.userId, username: session.username, isTyping });
+          }
+        } else if (session.activeGroupId) {
+          const groupId = session.activeGroupId;
+          if (!await db.isGroupMember(groupId, session.userId)) return;
+          for (const recipient of sessions.values()) {
+            if (recipient.userId !== session.userId && recipient.activeGroupId === groupId && recipient.ws.readyState === WebSocket.OPEN && await db.isGroupMember(groupId, recipient.userId)) send(recipient.ws, { type: "typing", scope: "group", groupId, userId: session.userId, username: session.username, isTyping });
+          }
+        } else broadcast(session.room, { type: "typing", scope: "room", userId: socketId, username: session.username, isTyping }, socketId);
         break;
       }
 
@@ -1004,6 +1011,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
 
         session.room = newRoom;
         session.activeDmUserId = undefined;
+        session.activeGroupId = undefined;
         rooms.get(newRoom)!.add(socketId);
 
         const roomHistory = await db.getRecentMessages(newRoom, MAX_HISTORY);

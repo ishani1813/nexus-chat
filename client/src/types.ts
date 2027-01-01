@@ -81,7 +81,7 @@ export type ServerMessage =
       delivered: number;
       timestamp: string;
     }
-  | { type: "typing"; userId: string; username: string; isTyping: boolean }
+  | { type: "typing"; userId: string; username: string; isTyping: boolean; scope?: "room" | "dm" | "group"; conversationId?: string; groupId?: string }
   | { type: "room_switched"; room: RoomId; history: ChatMessage[]; users: UserSummary[] }
   | { type: "user_joined"; userId: string; username: string; users: UserSummary[] }
   | { type: "user_left"; userId: string; username: string; users: UserSummary[] }
