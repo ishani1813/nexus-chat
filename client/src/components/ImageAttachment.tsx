@@ -4,7 +4,7 @@ export const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
 export const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
 export const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
 export const MAX_AUDIO_MESSAGE_LENGTH = 4_100_000;
-export const isGifMessageContent = (content: string): boolean => /^gif:https:\/\/media\\d?\\.giphy\\.com\/media\/[A-Za-z0-9]+\/giphy\\.gif$/.test(content);
+export const isGifMessageContent = (content: string): boolean => /^gif:https:\/\/media\.giphy\.com\/media\/[A-Za-z0-9]+\/giphy\\.gif$/.test(content);
 const DOCUMENT_TYPES: Record<string, string> = {
   pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -197,7 +197,8 @@ export function VoiceMessageRecorder({ onAudioReady, disabled }: { onAudioReady:
 }
 
 export function MessageContent({ content }: { content: string }) {
-  if(isGifMessageContent(content)) return <img src={content.slice(4)} alt="Shared GIF" loading="lazy" decoding="async" style={{display:"block",width:"min(300px,65vw)",maxHeight:280,objectFit:"contain",borderRadius:9}} />;\n  if(isAudioMessageContent(content)){
+  if(isGifMessageContent(content)) return <img src={content.slice(4)} alt="Shared GIF" loading="lazy" decoding="async" style={{display:"block",width:"min(300px,65vw)",maxHeight:280,objectFit:"contain",borderRadius:9}} />;
+  if(isAudioMessageContent(content)){
     return <audio controls preload="metadata" aria-label="Voice message" style={{display:"block",width:"min(280px,65vw)",maxWidth:"100%"}} src={content}/>;
   }
   if (isVideoMessageContent(content)) {

@@ -92,9 +92,11 @@ const MAX_MESSAGE_LENGTH = 2000; // characters
 const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
 const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
 const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
-const MAX_AUDIO_MESSAGE_LENGTH = 4_100_000;\nconst MAX_GIF_MESSAGE_LENGTH = 300;
+const MAX_AUDIO_MESSAGE_LENGTH = 4_100_000;
+const MAX_GIF_MESSAGE_LENGTH = 300;
 function isAllowedMessageContent(content: string): boolean {
-  if (content.length <= MAX_MESSAGE_LENGTH && !content.startsWith("gif:")) return true;\n  if (content.length <= MAX_GIF_MESSAGE_LENGTH && /^gif:https:\/\/media\\d?\\.giphy\\.com\/media\/[A-Za-z0-9]+\/giphy\\.gif$/.test(content)) return true;
+  if (content.length <= MAX_MESSAGE_LENGTH && !content.startsWith("gif:")) return true;
+  if (content.length <= MAX_GIF_MESSAGE_LENGTH && /^gif:https:\/\/media\.giphy\.com\/media\/[A-Za-z0-9]+\/giphy\\.gif$/.test(content)) return true;
   if (content.length <= MAX_IMAGE_MESSAGE_LENGTH && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(content)) return true;
   if (content.length <= MAX_DOCUMENT_MESSAGE_LENGTH &&
     /^data:(?:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|text\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content)) return true;
@@ -1152,9 +1154,11 @@ app.get("/api/rooms/:room/history", async (req: Request, res: Response) => {
 // ─── Start ────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 4000;
 db.ready.then(() => server.listen(PORT, () => {
-  console.log(`\n🚀  Server →  http://localhost:${PORT}`);
+  console.log(`
+🚀  Server →  http://localhost:${PORT}`);
   console.log(`   WebSocket →  ws://localhost:${PORT}`);
-  console.log(`   Rooms: ${ROOMS.join(", ")}\n`);
+  console.log(`   Rooms: ${ROOMS.join(", ")}
+`);
 })).catch((err) => {
   console.error("[db] database initialization failed:", err);
   process.exit(1);
