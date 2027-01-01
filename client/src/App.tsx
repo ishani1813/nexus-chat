@@ -117,7 +117,11 @@ export default function App() {
         setUsers(msg.users||[]);setMessages(prev=>[...prev,{id:`sys_${Date.now()}`,type:"system",userId:msg.userId,username:msg.username,room:currentRoom,content:`${msg.username} left the room`,timestamp:new Date().toISOString()}]);
         setTypingUsers(prev=>prev.filter(u=>u.userId!==msg.userId));break;
       case "typing": {
-        const {userId,username,isTyping}=msg; const scope=msg.scope||"room"; const key=scope+":"+userId;
+        const {userId,username,isTyping}=msg; const scope=msg.scope||"room";
+        const scopeId=scope==="dm"?msg.conversationId||"":scope==="group"?msg.groupId||"":currentRoom;
+        const activeScopeId=scope==="dm"&&activeDm&&myUserId?[activeDm.id,myUserId].sort().join(":"):scope==="group"?activeGroup?.id:currentRoom;
+        if(scopeId!==activeScopeId)return;
+        const key=scope+":"+scopeId+":"+userId;
         if(typingTimers.current.has(key))clearTimeout(typingTimers.current.get(key));
         const update=scope==="dm"?setDmTypingUsers:scope==="group"?setGroupTypingUsers:setTypingUsers;
         if(isTyping){update(prev=>prev.find(u=>u.userId===userId)?prev:[...prev,{userId,username}]);typingTimers.current.set(key,setTimeout(()=>update(prev=>prev.filter(u=>u.userId!==userId)),3000));}
@@ -281,7 +285,7 @@ export default function App() {
   const handleStarDirectMessage = useCallback((message:DirectMessage)=>{if(!starMessage("dm",message.id,!message.starred,{conversationId:message.conversationId}))setErrorBanner("Not connected. Please try again.");},[starMessage]);
   const handleStarGroupMessage = useCallback((message:GroupMessage)=>{if(!activeGroup||!starMessage("group",message.id,!message.starred,{groupId:activeGroup.id}))setErrorBanner("Not connected. Please try again.");},[activeGroup,starMessage]);
   const handleDeleteGroupMessage = useCallback((messageId:string,mode:"me"|"everyone")=>{if(!activeGroup)return;if(mode==="me"){hideMessageForMe(messageId);return;}if(!deleteMessage("group",messageId,{groupId:activeGroup.id}))setErrorBanner("Could not delete for everyone. It may be older than 10 minutes or not your message.");},[activeGroup,deleteMessage,hideMessageForMe]);
-  const handleRoomSwitch = useCallback((room:RoomId)=>{clearUnread(`room:${room}`);setActiveDm(null);setActiveGroup(null);if(room!==currentRoom)switchRoom(room);},[currentRoom,switchRoom]);
+  const handleRoomSwitch = useCallback((room:RoomId)=>{clearUnread(`room:${room}`);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveDm(null);setActiveGroup(null);if(room!==currentRoom)switchRoom(room);},[currentRoom,switchRoom]);
   const handleTyping = useCallback((isTyping:boolean)=>sendTyping(isTyping),[sendTyping]);
 
   if(phase==="join")return <JoinScreen rooms={rooms} onJoin={handleJoin} connState={connState}/>;

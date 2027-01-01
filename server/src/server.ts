@@ -984,7 +984,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           const targetUserId = session.activeDmUserId;
           const conversationId = getConversationId(session.userId, targetUserId);
           for (const recipient of sessions.values()) {
-            const sameConversation = (recipient.userId === session.userId && recipient.activeDmUserId === targetUserId) || (recipient.userId === targetUserId && recipient.activeDmUserId === session.userId);
+            const sameConversation = recipient.userId === targetUserId && recipient.activeDmUserId === session.userId;
             if (sameConversation && recipient.ws.readyState === WebSocket.OPEN) send(recipient.ws, { type: "typing", scope: "dm", conversationId, userId: session.userId, username: session.username, isTyping });
           }
         } else if (session.activeGroupId) {
