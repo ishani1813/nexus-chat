@@ -362,7 +362,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           type: "joined",
           room,
           username,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, starred: (await db.listStarredMessageIds(authUser.id,"room",room)).includes(message.id), reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, avatarDataUrl: (await db.getUserProfile(message.userId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(authUser.id,"room",room)).includes(message.id), reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(room),
           metrics: getMetrics(),
         });
@@ -453,6 +453,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
             }
           }
         } catch(err){console.error("[workspace_mentions] notification creation failed:",err);}
+        message.avatarDataUrl = session.avatarDataUrl || "";
         const delivered = broadcast(session.room, { type: "message", message }, socketId);
         message.delivered = delivered > 0;
         if(message.delivered) await db.markRoomMessageDelivered(message.id);
@@ -1086,7 +1087,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         send(ws, {
           type: "room_switched",
           room: newRoom,
-          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, starred: (await db.listStarredMessageIds(session.userId,"room",newRoom)).includes(message.id), reactions: await db.getReactions(message.id) }))),
+          history: await Promise.all(roomHistory.map(async (message) => ({ ...message, avatarDataUrl: (await db.getUserProfile(message.userId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(session.userId,"room",newRoom)).includes(message.id), reactions: await db.getReactions(message.id) }))),
           users: getRoomUsers(newRoom),
         });
 
