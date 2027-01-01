@@ -558,6 +558,8 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         };
         try {
           await db.createGroup(group, msg.memberIds);
+          session.activeDmUserId = undefined;
+          session.activeGroupId = group.id;
           const summary = await db.getGroup(group.id, session.userId);
           if (!summary) throw new Error("Created group could not be loaded");
           send(ws, { type: "group_created", group: summary });
