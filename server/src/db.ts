@@ -120,7 +120,7 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
     },
     async listUsers(excludeUserId) {
-      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? ORDER BY u.username").all(excludeUserId) as Array<{ id: string; username: string }>;
+      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? ORDER BY u.username").all(excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
     },
     async getUserProfile(userId) {
       return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
