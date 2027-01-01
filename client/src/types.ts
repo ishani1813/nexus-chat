@@ -114,6 +114,7 @@ export type ServerMessage =
 export type ClientMessage =
   | { type: "join"; username: string; room: RoomId }
   | { type: "profile_get" }
+  | { type: "profile_view"; userId: string }
   | { type: "profile_update"; displayName:string; bio:string; status:string }
   | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }

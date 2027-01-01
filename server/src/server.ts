@@ -293,6 +293,13 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
 
     switch (msg.type) {
       // PROFILE ───────────────────────────────────────────────────────────────
+      case "profile_view": {
+        if(!session){send(ws,{type:"error",message:"Join a room first"});return;}
+        if(typeof msg.userId!=="string"||msg.userId.length>100){send(ws,{type:"error",message:"Invalid user"});return;}
+        const profile=await db.getUserProfile(msg.userId);
+        if(profile)send(ws,{type:"user_profile",profile}); else send(ws,{type:"error",message:"User not found"});
+        break;
+      }
       case "profile_get": {
         if(!session){send(ws,{type:"error",message:"Join a room first"});return;}
         const profile=await db.getUserProfile(session.userId);
