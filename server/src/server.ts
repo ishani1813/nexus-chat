@@ -539,7 +539,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
         const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
         if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
-        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, starred: (await db.listStarredMessageIds(session.userId,"dm",conversationId)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
+        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, avatarDataUrl: (await db.getUserProfile(message.senderId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(session.userId,"dm",conversationId)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
         break;
       }
 
@@ -566,6 +566,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         try { await db.insertDirectMessage(message); }
         catch (err) { console.error("[db] direct message persistence failed:", err); send(ws, { type: "error", message: "Private message could not be saved." }); return; }
         metrics.totalMessages++;
+        message.avatarDataUrl = session.avatarDataUrl || "";
         for (const recipientSession of sessions.values()) {
           if (recipientSession.userId === session.userId || recipientSession.userId === target.id) send(recipientSession.ws, { type: "dm_message", message });
         }
@@ -781,7 +782,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (readIds.length) for (const recipientSession of sessions.values()) {
           if (await db.isGroupMember(group.id, recipientSession.userId)) send(recipientSession.ws, { type: "group_read", groupId: group.id, messageIds: readIds, readerId: session.userId });
         }
-        send(ws, { type: "group_history", group, messages: await Promise.all(history.map(async message => ({ ...message, starred: (await db.listStarredMessageIds(session.userId,"group",group.id)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
+        send(ws, { type: "group_history", group, messages: await Promise.all(history.map(async message => ({ ...message, avatarDataUrl: (await db.getUserProfile(message.senderId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(session.userId,"group",group.id)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
         break;
       }
 
@@ -860,6 +861,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
             onlineRecipientIds.add(recipientSession.userId);
           }
         }
+        message.avatarDataUrl = session.avatarDataUrl || "";
         message.delivered = onlineRecipientIds.size > 0;
         if (message.delivered) {
           try { await db.markGroupMessageDelivered(message.id); }
