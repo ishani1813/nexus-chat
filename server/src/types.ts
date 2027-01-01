@@ -16,6 +16,7 @@ export interface ChatMessage {
   read?: boolean;
   edited?: boolean;
   pinned?: boolean;
+  avatarDataUrl?: string;
 }
 
 export interface UserSummary {

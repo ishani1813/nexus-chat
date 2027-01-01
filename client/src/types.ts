@@ -21,7 +21,7 @@ export interface ChatMessage {
   isMine?: boolean;
   deliveryStatus?: DeliveryStatus;
   reactions?: MessageReaction[];
-  edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean;
+  edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; avatarDataUrl?: string;
 }
 
 export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; avatarDataUrl?: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; }
