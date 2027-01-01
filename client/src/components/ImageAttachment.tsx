@@ -4,6 +4,7 @@ export const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
 export const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
 export const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
 export const MAX_AUDIO_MESSAGE_LENGTH = 4_100_000;
+export const isGifMessageContent = (content: string): boolean => /^gif:https:\/\/media\\d?\\.giphy\\.com\/media\/[A-Za-z0-9]+\/giphy\\.gif$/.test(content);
 const DOCUMENT_TYPES: Record<string, string> = {
   pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -22,7 +23,7 @@ export function isAudioMessageContent(content: string): boolean {
     /^data:audio\/(?:webm|mp4|ogg|mpeg|wav);base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 export function isAttachmentMessageContent(content: string): boolean {
-  return isImageMessageContent(content) || isDocumentMessageContent(content) || isVideoMessageContent(content) || isAudioMessageContent(content);
+  return isImageMessageContent(content) || isDocumentMessageContent(content) || isVideoMessageContent(content) || isAudioMessageContent(content) || isGifMessageContent(content);
 }
 function attachmentName(content: string): string { const match=content.match(/;name=([^;]+);base64,/); try{return match?decodeURIComponent(match[1]):'Document';}catch{return 'Document';} }
 
@@ -32,7 +33,7 @@ export function isImageMessageContent(content: string): boolean {
 }
 
 export function messagePreview(content: string): string {
-  return isImageMessageContent(content) ? "📷 Image" : isVideoMessageContent(content) ? "🎬 " + attachmentName(content) : isAudioMessageContent(content) ? "🎙 Voice message" : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
+  return isGifMessageContent(content) ? "🎞 GIF" : isImageMessageContent(content) ? "📷 Image" : isVideoMessageContent(content) ? "🎬 " + attachmentName(content) : isAudioMessageContent(content) ? "🎙 Voice message" : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
 }
 
 async function fileToDataUrl(blob: Blob): Promise<string> {
@@ -116,7 +117,7 @@ export function ImageAttachmentPreview({ src, onRemove }: {
   return <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",marginBottom:8,
     borderRadius:10,border:"1px solid var(--border,rgba(150,150,170,.2))",
     background:"var(--panel,rgba(120,100,180,.08))",width:"fit-content",maxWidth:"100%"}}>
-    {isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>{isAudioMessageContent(src)?"🎙":isVideoMessageContent(src)?"🎬":"📎"}</span>}
+    {isGifMessageContent(src) ? <img src={src.slice(4)} alt="GIF ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>{isAudioMessageContent(src)?"🎙":isVideoMessageContent(src)?"🎬":"📎"}</span>}
     <span style={{fontSize:12,opacity:.75,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{isAudioMessageContent(src)?"Voice message ready to send":isDocumentMessageContent(src)||isVideoMessageContent(src) ? attachmentName(src) : "Image ready to send"}</span>
     <button type="button" onClick={onRemove} aria-label="Remove attachment"
       style={{border:0,background:"transparent",color:"var(--text,#fff)",cursor:"pointer",fontSize:20}}>×</button>
@@ -196,7 +197,7 @@ export function VoiceMessageRecorder({ onAudioReady, disabled }: { onAudioReady:
 }
 
 export function MessageContent({ content }: { content: string }) {
-  if(isAudioMessageContent(content)){
+  if(isGifMessageContent(content)) return <img src={content.slice(4)} alt="Shared GIF" loading="lazy" decoding="async" style={{display:"block",width:"min(300px,65vw)",maxHeight:280,objectFit:"contain",borderRadius:9}} />;\n  if(isAudioMessageContent(content)){
     return <audio controls preload="metadata" aria-label="Voice message" style={{display:"block",width:"min(280px,65vw)",maxWidth:"100%"}} src={content}/>;
   }
   if (isVideoMessageContent(content)) {
@@ -219,4 +220,39 @@ export function MessageContent({ content }: { content: string }) {
     </a>;
   }
   return <span style={{whiteSpace:"pre-wrap"}}>{content}</span>;
+}
+
+
+const FEATURED_GIFS = [
+  {id:"xHMIDAy1qkzNS",title:"Great job",tags:"happy celebrate success reaction",category:"Reactions"},
+  {id:"nnFwGHgE4Mk5W",title:"Ready!",tags:"excited happy let's go",category:"Happy"},
+  {id:"gdM6D5CAc1puw",title:"Let's go",tags:"excited celebration party",category:"Celebration"},
+  {id:"AuwBPJztsEWkw",title:"It's time",tags:"funny excited reaction",category:"Funny"},
+  {id:"3o7TKvdJr4YQ4NM73q",title:"Thursday mood",tags:"happy funny celebration",category:"Funny"},
+  {id:"I41JYoz3frtBowuJ2",title:"Big cheers",tags:"celebrate party happy",category:"Celebration"},
+  {id:"IMgVGxlaFrjiw",title:"All day",tags:"happy love fun",category:"Love"},
+  {id:"3o8dpa6MGaNXitmsXC",title:"Advice",tags:"reaction funny",category:"Reactions"},
+  {id:"xT8qBitOKz67Pr2Ldu",title:"Update",tags:"reaction funny",category:"Reactions"},
+  {id:"cNhCthqYfFzyg",title:"Thinking",tags:"funny reaction",category:"Funny"}
+];
+const GIF_CATEGORIES = ["All","Happy","Love","Sad","Funny","Celebration","Reactions"];
+
+export function GifPicker({onGifReady,disabled}:{onGifReady:(content:string)=>void;disabled:boolean}) {
+  const [open,setOpen]=useState(false);
+  const [query,setQuery]=useState("");
+  const [category,setCategory]=useState("All");
+  const matches=FEATURED_GIFS.filter(gif=>(category==="All"||gif.category===category)&&(!query||(`${gif.title} ${gif.tags} ${gif.category}`).toLowerCase().includes(query.toLowerCase())));
+  return <span style={{position:"relative",display:"inline-flex"}}>
+    <button type="button" className="nc-header-action" disabled={disabled} onClick={()=>setOpen(v=>!v)} aria-label="Choose a GIF" aria-expanded={open} title="GIFs">GIF</button>
+    {open&&<div role="dialog" aria-label="Featured GIFs" style={{position:"absolute",bottom:48,left:0,zIndex:1200,width:"min(340px, calc(100vw - 32px))",padding:12,borderRadius:14,border:"1px solid var(--border,rgba(150,150,170,.25))",background:"var(--surface-raised,#171725)",boxShadow:"0 14px 40px rgba(0,0,0,.35)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:9}}><strong style={{fontSize:14}}>Featured GIFs</strong><button type="button" onClick={()=>setOpen(false)} aria-label="Close GIF picker" style={{border:0,background:"transparent",color:"var(--text,inherit)",fontSize:20,cursor:"pointer"}}>×</button></div>
+      <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search featured GIFs…" aria-label="Search GIFs" style={{width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid var(--border,rgba(150,150,170,.25))",background:"var(--panel,rgba(0,0,0,.15))",color:"var(--text,inherit)",marginBottom:9}}/>
+      <div style={{display:"flex",gap:5,overflowX:"auto",paddingBottom:9}}>{GIF_CATEGORIES.map(item=><button key={item} type="button" onClick={()=>setCategory(item)} style={{flexShrink:0,border:0,borderRadius:20,padding:"5px 9px",fontSize:11,cursor:"pointer",background:category===item?"var(--accent,#8b70ee)":"var(--panel,rgba(120,100,180,.12))",color:category===item?"white":"var(--text,inherit)"}}>{item}</button>)}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,maxHeight:270,overflowY:"auto"}}>
+        {matches.map(gif=>{const url=`https://media.giphy.com/media/${gif.id}/giphy.gif`;return <button key={gif.id} type="button" onClick={()=>{onGifReady("gif:"+url);setOpen(false);setQuery("");setCategory("All");}} title={gif.title} style={{border:0,padding:4,borderRadius:9,background:"var(--panel,rgba(120,100,180,.12))",color:"var(--text,inherit)",cursor:"pointer",textAlign:"left"}}><img src={url} alt={gif.title} loading="lazy" style={{display:"block",width:"100%",height:88,objectFit:"cover",borderRadius:6}}/><span style={{display:"block",fontSize:11,padding:"5px 2px 1px"}}>{gif.title}</span></button>;})}
+      </div>
+      {!matches.length&&<p style={{fontSize:12,opacity:.7,textAlign:"center"}}>No featured GIFs match that search.</p>}
+      <div style={{fontSize:10,opacity:.55,marginTop:8,textAlign:"right"}}>GIFs provided by GIPHY</div>
+    </div>}
+  </span>;
 }
