@@ -15,8 +15,8 @@ function DeliveryBadge({status}:{status?:DeliveryStatus}) {
   const value = status ? DELIVERY_MAP[status] : undefined;
   return value ? <span className="nc-delivery" style={{color:value.color}}>{value.icon}</span> : null;
 }
-interface MessageBubbleProps {message:ChatMessage;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;onEdit:(message:ChatMessage)=>void;onDelete:(message:ChatMessage,mode:"me"|"everyone")=>void;onPin:(message:ChatMessage)=>void;onStar:(message:ChatMessage)=>void;onForward:(message:ChatMessage)=>void;now:number;}
-export function MessageBubble({message,prevMessage,myId,onReaction,onReply,onEdit,onDelete,onPin,onStar,onForward,now}:MessageBubbleProps) {
+interface MessageBubbleProps {message:ChatMessage;avatarDataUrl?:string;prevMessage?:ChatMessage;myId:string|null;onReaction:(messageId:string,emoji:string)=>void;onReply:(message:ChatMessage)=>void;onEdit:(message:ChatMessage)=>void;onDelete:(message:ChatMessage,mode:"me"|"everyone")=>void;onPin:(message:ChatMessage)=>void;onStar:(message:ChatMessage)=>void;onForward:(message:ChatMessage)=>void;now:number;}
+export function MessageBubble({message,avatarDataUrl,prevMessage,myId,onReaction,onReply,onEdit,onDelete,onPin,onStar,onForward,now}:MessageBubbleProps) {
   const [showDeleteDialog,setShowDeleteDialog]=useState(false);
   if(message.type==="system") return <div className="nc-system-message">{message.content}</div>;
   const isMine = Boolean(message.userId===myId || message.isMine);
