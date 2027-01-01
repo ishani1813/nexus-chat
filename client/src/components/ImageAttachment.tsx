@@ -18,7 +18,7 @@ export function isVideoMessageContent(content: string): boolean {
     /^data:video\/(?:mp4|webm|quicktime);name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 export function isAudioMessageContent(content: string): boolean {
-    /^data:audio\/(?:webm|mp4|ogg|mpeg|wav);base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+  return content.length <= MAX_AUDIO_MESSAGE_LENGTH &&
     /^data:audio\\/(?:webm|mp4|ogg|mpeg|wav);base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 export function isAttachmentMessageContent(content: string): boolean {
