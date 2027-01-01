@@ -22,7 +22,7 @@ export interface Db {
   raw?: Database.Database;
   createUser(user: { id: string; username: string; passwordHash: string }): Promise<void>;
   findUserByUsername(username: string): Promise<UserRow | undefined>;
-  listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string }>>;
+  listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string; avatarDataUrl: string }>>;
   getUserProfile(userId: string): Promise<UserProfile | undefined>;
   updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string; avatarDataUrl: string }): Promise<UserProfile | undefined>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
@@ -120,7 +120,7 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
     },
     async listUsers(excludeUserId) {
-      return db.prepare("SELECT id, username FROM users WHERE id <> ? ORDER BY username").all(excludeUserId) as Array<{ id: string; username: string }>;
+      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? ORDER BY u.username").all(excludeUserId) as Array<{ id: string; username: string }>;
     },
     async getUserProfile(userId) {
       return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
@@ -197,7 +197,7 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT g.id, g.name, g.description, g.created_by AS createdBy, g.created_at AS createdAt, (SELECT COUNT(*) FROM group_members m2 WHERE m2.group_id=g.id) AS memberCount, gm.role FROM groups g JOIN group_members gm ON gm.group_id=g.id WHERE g.id=? AND gm.user_id=?").get(groupId, userId) as GroupSummary | undefined;
     },
     async listGroupMembers(groupId) {
-      return db.prepare("SELECT u.id, u.username, gm.role, gm.joined_at AS joinedAt FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=? ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END, u.username").all(groupId) as GroupMember[];
+      return db.prepare("SELECT u.id,u.username,gm.role,gm.joined_at AS joinedAt,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM group_members gm JOIN users u ON u.id=gm.user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE gm.group_id=? ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END, u.username").all(groupId) as GroupMember[];
     },
     async addGroupMembers(groupId, memberIds) {
       const add = db.prepare("INSERT OR IGNORE INTO group_members (group_id,user_id,role,joined_at) VALUES (?,?,'member',?)");

@@ -22,6 +22,7 @@ export interface UserSummary {
   id: string;
   username: string;
   connectedAt: string;
+  avatarDataUrl?: string;
 }
 
 export interface AuthUser {
@@ -37,6 +38,7 @@ export interface Session {
   room: RoomId;
   connectedAt: string;
   msgCount: number;
+  avatarDataUrl?: string;
   activeDmUserId?: string;
   activeGroupId?: string;
 }
@@ -97,6 +99,7 @@ export type ClientMessage =
 // ── Messages the server sends to the client ──────────────────────────────────
 export type ServerMessage =
   | { type: "user_profile"; profile: import("./db").UserProfile }
+  | { type: "user_avatar_updated"; userId: string; avatarDataUrl: string }
   | { type: "welcome"; socketId: string; rooms: readonly RoomId[]; metrics: Metrics }
   | {
       type: "joined";

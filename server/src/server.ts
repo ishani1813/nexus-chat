@@ -250,6 +250,7 @@ function getRoomUsers(roomId: RoomId): UserSummary[] {
       id: session.userId,
       username: session.username,
       connectedAt: session.connectedAt,
+      avatarDataUrl: session.avatarDataUrl || "",
     });
   }
   return [...uniqueUsers.values()];
@@ -315,7 +316,11 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const validAvatar=!avatarDataUrl||(avatarDataUrl.length<=400000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(avatarDataUrl));
         if(displayName.length<1||displayName.length>40||bio.length>160||status.length>60||!validAvatar){send(ws,{type:"error",message:"Invalid profile details or avatar. Please use an image under 300 KB."});return;}
         const profile=await db.updateUserProfile(session.userId,{displayName,bio,status,avatarDataUrl});
-        if(profile)send(ws,{type:"user_profile",profile});
+        if(profile){
+          for(const activeSession of sessions.values()) if(activeSession.userId===session.userId) activeSession.avatarDataUrl=profile.avatarDataUrl;
+          send(ws,{type:"user_profile",profile});
+          for(const activeSession of sessions.values()) send(activeSession.ws,{type:"user_avatar_updated",userId:session.userId,avatarDataUrl:profile.avatarDataUrl});
+        }
         break;
       }
       // JOIN ──────────────────────────────────────────────────────────────────
@@ -327,6 +332,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           return;
         }
         const username = authUser.username;
+        const ownProfile = await db.getUserProfile(authUser.id);
 
         // Leave old room
         if (session?.room) {
@@ -347,6 +353,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           room,
           connectedAt,
           msgCount: 0,
+          avatarDataUrl: ownProfile?.avatarDataUrl || "",
         });
         rooms.get(room)!.add(socketId);
 

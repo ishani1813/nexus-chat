@@ -38,6 +38,7 @@ export interface UserSummary {
   id: string;
   username: string;
   connectedAt: string;
+  avatarDataUrl?: string;
 }
 
 export interface TypingUser {
@@ -61,6 +62,7 @@ export interface Metrics {
 export type ServerMessage =
   | { type: "welcome"; socketId: string; rooms: RoomId[]; metrics: Metrics }
   | { type: "user_profile"; profile: UserProfile }
+  | { type: "user_avatar_updated"; userId: string; avatarDataUrl: string }
   | {
       type: "joined";
       room: RoomId;
