@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, useCallback } from "react";
 import { MessageBubble } from "./MessageBubble";
 import { ROOM_META } from "../utils/helpers";
 import type { ChatMessage, ConnState, RoomId, TypingUser } from "../types";
-import { DocumentAttachmentPicker, VideoAttachmentPicker, ImageAttachmentPicker, ImageAttachmentPreview, messagePreview } from "./ImageAttachment";
+import { DocumentAttachmentPicker, VideoAttachmentPicker, VoiceMessageRecorder, ImageAttachmentPicker, ImageAttachmentPreview, messagePreview } from "./ImageAttachment";
 import EmojiPicker from "emoji-picker-react";
 
 function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
