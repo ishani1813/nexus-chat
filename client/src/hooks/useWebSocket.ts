@@ -213,6 +213,9 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
     setState("disconnected");
   }, []);
 
+  const requestUserProfile = useCallback(() => rawSend({type:"profile_get"}),[rawSend]);
+  const updateUserProfile = useCallback((displayName:string,bio:string,status:string) => rawSend({type:"profile_update",displayName,bio,status}),[rawSend]);
+
   const sendTyping = useCallback(
     (isTyping: boolean) => rawSend({ type: "typing", isTyping }),
     [rawSend]
@@ -253,5 +256,5 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const removeGroupMember = useCallback((groupId: string, memberId: string) => rawSend({ type: "group_remove_member", groupId, memberId }), [rawSend]);
   const setGroupMemberAdmin = useCallback((groupId: string, memberId: string, isAdmin: boolean) => rawSend({ type: "group_set_admin", groupId, memberId, isAdmin }), [rawSend]);
 
-  return { state, socketId, rtt, sendMessage, editMessage, deleteMessage, pinMessage, starMessage, requestStarredMessages, searchMessages, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, sendDmReaction, sendGroupReaction, requestGroups, createGroup, openGroup, requestGroupMembers, sendGroupMessage, markGroupMessagesRead, markRoomMessagesRead, markDirectMessagesRead, deleteGroup, inviteToGroup, requestGroupInvitations, requestGroupMentionNotifications, markGroupMentionNotificationRead, respondToGroupInvitation, leaveGroup, transferGroupAdmin, removeGroupMember, setGroupMemberAdmin, logout };
+  return { state, socketId, rtt, requestUserProfile, updateUserProfile, sendMessage, editMessage, deleteMessage, pinMessage, starMessage, requestStarredMessages, searchMessages, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, sendDmReaction, sendGroupReaction, requestGroups, createGroup, openGroup, requestGroupMembers, sendGroupMessage, markGroupMessagesRead, markRoomMessagesRead, markDirectMessagesRead, deleteGroup, inviteToGroup, requestGroupInvitations, requestGroupMentionNotifications, markGroupMentionNotificationRead, respondToGroupInvitation, leaveGroup, transferGroupAdmin, removeGroupMember, setGroupMemberAdmin, logout };
 }

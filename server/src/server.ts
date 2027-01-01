@@ -292,6 +292,23 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
     const session = sessions.get(socketId);
 
     switch (msg.type) {
+      // PROFILE ───────────────────────────────────────────────────────────────
+      case "profile_get": {
+        if(!session){send(ws,{type:"error",message:"Join a room first"});return;}
+        const profile=await db.getUserProfile(session.userId);
+        if(profile)send(ws,{type:"user_profile",profile});
+        break;
+      }
+      case "profile_update": {
+        if(!session){send(ws,{type:"error",message:"Join a room first"});return;}
+        const displayName=typeof msg.displayName==="string"?msg.displayName.trim():"";
+        const bio=typeof msg.bio==="string"?msg.bio.trim():"";
+        const status=typeof msg.status==="string"?msg.status.trim():"";
+        if(displayName.length<1||displayName.length>40||bio.length>160||status.length>60){send(ws,{type:"error",message:"Display name must be 1–40 characters, bio up to 160, and status up to 60."});return;}
+        const profile=await db.updateUserProfile(session.userId,{displayName,bio,status});
+        if(profile)send(ws,{type:"user_profile",profile});
+        break;
+      }
       // JOIN ──────────────────────────────────────────────────────────────────
       case "join": {
         const { token, room } = msg;

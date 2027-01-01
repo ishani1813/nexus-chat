@@ -55,6 +55,8 @@ export interface Metrics {
 
 // ── Messages the client sends to the server ──────────────────────────────────
 export type ClientMessage =
+  | { type: "profile_get" }
+  | { type: "profile_update"; displayName:string; bio:string; status:string }
   | { type: "join"; token: string; room: RoomId }
   | { type: "message"; content: string; clientMsgId?: string; replyToId?: string | null }
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }

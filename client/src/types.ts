@@ -32,6 +32,8 @@ export interface GroupMember { id: string; username: string; role: "admin" | "me
 export interface GroupInvitation { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string; }
 export interface GroupMentionNotification { id:string; userId:string; groupId:string; groupName:string; messageId:string; senderUsername:string; content:string; createdAt:string; read:boolean; }
 
+export interface UserProfile { userId:string; username:string; displayName:string; bio:string; status:string; }
+
 export interface UserSummary {
   id: string;
   username: string;
@@ -58,6 +60,7 @@ export interface Metrics {
 // ── Messages the server sends to the client ──────────────────────────────────
 export type ServerMessage =
   | { type: "welcome"; socketId: string; rooms: RoomId[]; metrics: Metrics }
+  | { type: "user_profile"; profile: UserProfile }
   | {
       type: "joined";
       room: RoomId;
@@ -110,6 +113,8 @@ export type ServerMessage =
 // ── Messages the client sends to the server ───────────────────────────────────
 export type ClientMessage =
   | { type: "join"; username: string; room: RoomId }
+  | { type: "profile_get" }
+  | { type: "profile_update"; displayName:string; bio:string; status:string }
   | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }
   | { type: "message_pin"; scope: "room" | "dm" | "group"; messageId: string; pinned: boolean; conversationId?: string; groupId?: string }

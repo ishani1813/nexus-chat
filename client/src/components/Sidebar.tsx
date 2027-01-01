@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Avatar } from "./Avatar";
 import { ROOM_META, formatUptime } from "../utils/helpers";
-import type { ConnState, GroupInvitation, GroupMentionNotification, GroupSummary, Metrics, RoomId, UserSummary } from "../types";
+import type { ConnState, GroupInvitation, GroupMentionNotification, GroupSummary, Metrics, RoomId, UserProfile, UserSummary } from "../types";
 
 interface SidebarProps {
   rooms: RoomId[];
   currentRoom: RoomId;
   onRoomSwitch: (room: RoomId) => void;
   users: UserSummary[];
+  profile: UserProfile | null;
+  onEditProfile: () => void;
   metrics: Metrics | null;
   connState: ConnState;
   rtt: number | null;
@@ -21,7 +23,7 @@ interface SidebarProps {
   groups: GroupSummary[]; unreadCounts: Record<string,number>; invitations: GroupInvitation[]; mentionNotifications:GroupMentionNotification[]; onOpenMentionNotification:(notification:GroupMentionNotification)=>void; onRespondInvitation:(invitation:GroupInvitation,accept:boolean)=>void; activeGroupId: string|null; onOpenGroup:(group:GroupSummary)=>void; onCreateGroup:()=>void;
 }
 
-export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId,dmUsers,activeDmId,onOpenDm,groups,unreadCounts,invitations,mentionNotifications,onOpenMentionNotification,onRespondInvitation,activeGroupId,onOpenGroup,onCreateGroup}: SidebarProps) {
+export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,rtt,onMobileClose,onLogout,currentUserId,dmUsers,activeDmId,onOpenDm,groups,unreadCounts,invitations,mentionNotifications,onOpenMentionNotification,onRespondInvitation,activeGroupId,onOpenGroup,onCreateGroup,profile,onEditProfile}: SidebarProps) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const connected = connState === "connected";
   const content = (
@@ -32,6 +34,7 @@ export function Sidebar({rooms,currentRoom,onRoomSwitch,users,metrics,connState,
         {onMobileClose && <button className="nc-header-action" style={{marginLeft:"auto"}} onClick={onMobileClose} aria-label="Close navigation">×</button>}
       </div>
 
+      <div style={{display:"flex",alignItems:"center",gap:10,margin:"4px 10px 12px",padding:"11px",border:"1px solid var(--border)",borderRadius:13,background:"var(--surface-raised,rgba(255,255,255,.025))"}}><Avatar username={profile?.displayName||profile?.username||"You"} size={38}/><div style={{minWidth:0,flex:1}}><div style={{fontSize:12,fontWeight:800,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{profile?.displayName||profile?.username||"Your profile"}</div><div style={{fontSize:10,color:"var(--muted)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{profile?.status||"Set a status"}</div></div><button type="button" onClick={onEditProfile} title="Edit profile" aria-label="Edit profile" className="nc-header-action">✎</button></div>
       <div className="nc-side-scroll">
         <div className="nc-section-label">Workspace · Channels</div>
         {rooms.map(room => {

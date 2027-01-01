@@ -7,7 +7,7 @@ import { DirectMessageWindow } from "./components/DirectMessageWindow";
 import { GroupChatWindow } from "./components/GroupChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
-import type { ChatMessage, DirectMessage, GroupInvitation, GroupMentionNotification, GroupMember, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import type { ChatMessage, DirectMessage, GroupInvitation, GroupMentionNotification, GroupMember, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary, UserProfile } from "./types";
 import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 import { messagePreview } from "./components/ImageAttachment";
@@ -22,6 +22,9 @@ export default function App() {
   const [mobileSidebar,setMobileSidebar] = useState(false);
   const [myUsername,setMyUsername] = useState<string|null>(null);
   const [myUserId,setMyUserId] = useState<string|null>(null);
+  const [userProfile,setUserProfile] = useState<UserProfile|null>(null);
+  const [showProfileEditor,setShowProfileEditor] = useState(false);
+  const [profileDraft,setProfileDraft] = useState({displayName:"",bio:"",status:""});
   const [currentRoom,setCurrentRoom] = useState<RoomId>("general");
   const [rooms] = useState<RoomId[]>(["general","engineering","random","design"]);
   const [messages,setMessages] = useState<ChatMessage[]>([]);
@@ -68,6 +71,7 @@ export default function App() {
 
   const handleMessage = useCallback((msg:ServerMessage)=>{
     switch(msg.type){
+      case "user_profile": setUserProfile(msg.profile);setProfileDraft({displayName:msg.profile.displayName,bio:msg.profile.bio,status:msg.profile.status});break;
       case "joined":
         setCurrentRoom(msg.room);clearUnread(`room:${msg.room}`);setUsers(msg.users||[]);
         setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read":m.delivered?"delivered":"sent"})));
@@ -209,7 +213,7 @@ export default function App() {
   },[currentRoom,activeDm,activeGroup,myUserId,dmMessages]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,editMessage,deleteMessage,pinMessage,starMessage,requestStarredMessages, searchMessages,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,sendDmReaction,sendGroupReaction,requestGroups,requestGroupInvitations,requestGroupMentionNotifications,markGroupMentionNotificationRead,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,editMessage,deleteMessage,pinMessage,starMessage,requestStarredMessages, searchMessages,join,switchRoom,requestUserProfile,updateUserProfile,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,sendDmReaction,sendGroupReaction,requestGroups,requestGroupInvitations,requestGroupMentionNotifications,markGroupMentionNotificationRead,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   markRoomReadRef.current=markRoomMessagesRead;
   markDirectReadRef.current=markDirectMessagesRead;
   markGroupReadRef.current=markGroupMessagesRead;
@@ -224,7 +228,7 @@ export default function App() {
     window.addEventListener("focus",acknowledgeVisibleRoom);
     return ()=>{ document.removeEventListener("visibilitychange",acknowledgeVisibleRoom); window.removeEventListener("focus",acknowledgeVisibleRoom); };
   },[phase,currentRoom,activeDm,activeGroup,messages,myUserId]);
-  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();requestGroupMentionNotifications();}},[phase,connState,requestDmUsers,requestGroups,requestGroupInvitations,requestGroupMentionNotifications]);
+  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestUserProfile();requestDmUsers();requestGroups();requestGroupInvitations();requestGroupMentionNotifications();}},[phase,connState,requestUserProfile,requestDmUsers,requestGroups,requestGroupInvitations,requestGroupMentionNotifications]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{clearUnread(`dm:${user.id}`);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
   const handleOpenGroup=useCallback((group:GroupSummary)=>{clearUnread(`group:${group.id}`);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveGroup(group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);openGroup(group.id);requestGroupMembers(group.id);},[openGroup,requestGroupMembers]);
@@ -254,7 +258,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     clearSession();
     logout();
-    setMyUsername(null);setMyUserId(null);setMessages([]);setUsers([]);setDmUsers([]);setActiveDm(null);setDmMessages([]);setGroups([]);setActiveGroup(null);setGroupMessages([]);setTypingUsers([]);
+    setMyUsername(null);setMyUserId(null);setUserProfile(null);setMessages([]);setUsers([]);setDmUsers([]);setActiveDm(null);setDmMessages([]);setGroups([]);setActiveGroup(null);setGroupMessages([]);setTypingUsers([]);
     setCurrentRoom("general");setShowMetrics(false);setPhase("join");
   },[logout]);
 
@@ -298,18 +302,21 @@ export default function App() {
   const handleRoomSwitch = useCallback((room:RoomId)=>{clearUnread(`room:${room}`);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveDm(null);setActiveGroup(null);if(room!==currentRoom)switchRoom(room);},[currentRoom,switchRoom]);
   const handleTyping = useCallback((isTyping:boolean)=>sendTyping(isTyping),[sendTyping]);
 
+  const handleSaveProfile=()=>{if(!updateUserProfile(profileDraft.displayName.trim(),profileDraft.bio.trim(),profileDraft.status.trim()))setErrorBanner("Not connected. Please try again.");else setShowProfileEditor(false);};
+
   if(phase==="join")return <JoinScreen rooms={rooms} onJoin={handleJoin} connState={connState}/>;
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} mentionNotifications={groupMentionNotifications} onOpenMentionNotification={handleOpenMentionNotification} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+      <Sidebar profile={userProfile} onEditProfile={()=>{setProfileDraft({displayName:userProfile?.displayName||myUsername||"",bio:userProfile?.bio||"",status:userProfile?.status||""});setShowProfileEditor(true);}} rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} mentionNotifications={groupMentionNotifications} onOpenMentionNotification={handleOpenMentionNotification} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
-        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} mentionNotifications={groupMentionNotifications} onOpenMentionNotification={handleOpenMentionNotification} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+        <Sidebar profile={userProfile} onEditProfile={()=>{setProfileDraft({displayName:userProfile?.displayName||myUsername||"",bio:userProfile?.bio||"",status:userProfile?.status||""});setShowProfileEditor(true);}} rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} mentionNotifications={groupMentionNotifications} onOpenMentionNotification={handleOpenMentionNotification} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}
+    {showProfileEditor&&<div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowProfileEditor(false);}} style={{position:"fixed",inset:0,zIndex:2100,display:"grid",placeItems:"center",padding:18,background:"rgba(0,0,0,.65)"}}><section role="dialog" aria-modal="true" aria-labelledby="nc-profile-title" style={{width:"min(460px,100%)",padding:22,borderRadius:18,background:"var(--surface-raised,#171725)",color:"var(--text,#f4f2ff)",border:"1px solid var(--border-strong,rgba(188,178,255,.22))",boxShadow:"0 24px 80px rgba(0,0,0,.45)"}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}><div><h2 id="nc-profile-title" style={{margin:0,fontSize:20}}>Your profile</h2><div style={{fontSize:11,opacity:.6,marginTop:4}}>Personalize how you appear on NexusChat</div></div><button type="button" onClick={()=>setShowProfileEditor(false)} aria-label="Close profile editor" style={{border:0,background:"transparent",color:"inherit",fontSize:24,cursor:"pointer"}}>×</button></div><div style={{fontSize:11,opacity:.6,marginBottom:14}}>Username · @{myUsername}</div><label style={{display:"block",fontSize:11,fontWeight:700,marginBottom:6}}>DISPLAY NAME</label><input maxLength={40} value={profileDraft.displayName} onChange={e=>setProfileDraft(p=>({...p,displayName:e.target.value}))} placeholder="How should people call you?" style={{width:"100%",boxSizing:"border-box",padding:12,marginBottom:14,borderRadius:10,border:"1px solid var(--border-strong)",background:"var(--panel,rgba(0,0,0,.16))",color:"inherit"}}/><label style={{display:"block",fontSize:11,fontWeight:700,marginBottom:6}}>BIO <span style={{fontWeight:400,opacity:.5}}>({profileDraft.bio.length}/160)</span></label><textarea maxLength={160} rows={3} value={profileDraft.bio} onChange={e=>setProfileDraft(p=>({...p,bio:e.target.value}))} placeholder="A little about you…" style={{width:"100%",boxSizing:"border-box",padding:12,marginBottom:14,resize:"vertical",borderRadius:10,border:"1px solid var(--border-strong)",background:"var(--panel,rgba(0,0,0,.16))",color:"inherit"}}/><label style={{display:"block",fontSize:11,fontWeight:700,marginBottom:6}}>STATUS <span style={{fontWeight:400,opacity:.5}}>({profileDraft.status.length}/60)</span></label><input maxLength={60} value={profileDraft.status} onChange={e=>setProfileDraft(p=>({...p,status:e.target.value}))} placeholder="What are you up to?" style={{width:"100%",boxSizing:"border-box",padding:12,marginBottom:18,borderRadius:10,border:"1px solid var(--border-strong)",background:"var(--panel,rgba(0,0,0,.16))",color:"inherit"}}/><div style={{display:"flex",justifyContent:"flex-end",gap:9}}><button type="button" onClick={()=>setShowProfileEditor(false)} className="nc-back-btn">Cancel</button><button type="button" onClick={handleSaveProfile} disabled={!profileDraft.displayName.trim()} className="nc-primary-btn" style={{width:"auto",margin:0,padding:"10px 18px"}}>Save profile</button></div></section></div>}
     {forwardingMessage&&<div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setForwardingMessage(null);}} style={{position:"fixed",inset:0,zIndex:2000,display:"grid",placeItems:"center",padding:18,background:"rgba(0,0,0,.62)"}}>
       <section role="dialog" aria-modal="true" aria-labelledby="nc-forward-title" style={{width:"min(460px,100%)",maxHeight:"min(680px,90vh)",display:"flex",flexDirection:"column",borderRadius:18,overflow:"hidden",background:"var(--surface-raised,#171725)",color:"var(--text,#f4f2ff)",border:"1px solid var(--border-strong,rgba(188,178,255,.22))",boxShadow:"0 24px 80px rgba(0,0,0,.45)"}}>
         <header style={{padding:"18px 20px",borderBottom:"1px solid var(--border,rgba(255,255,255,.1))",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
