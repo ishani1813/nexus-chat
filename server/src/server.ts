@@ -93,10 +93,10 @@ const MAX_IMAGE_MESSAGE_LENGTH = 2_100_000;
 const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
 const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
 const MAX_AUDIO_MESSAGE_LENGTH = 4_100_000;
-const MAX_GIF_MESSAGE_LENGTH = 300;
+const MAX_GIF_MESSAGE_LENGTH = 300;\nconst MAX_STICKER_MESSAGE_LENGTH = 40;
 function isAllowedMessageContent(content: string): boolean {
-  if (content.length <= MAX_MESSAGE_LENGTH && !content.startsWith("gif:")) return true;
-  if (content.length <= MAX_GIF_MESSAGE_LENGTH && /^gif:https:\/\/media\.giphy\.com\/media\/[A-Za-z0-9]+\/giphy\.gif$/.test(content)) return true;
+  if (content.length <= MAX_MESSAGE_LENGTH && !content.startsWith("gif:") && !content.startsWith("sticker:")) return true;
+  if (content.length <= MAX_STICKER_MESSAGE_LENGTH && /^sticker:(?:happy|love|heart|hug|laugh|silly|cool|wow|sad|cry|angry|clap|fire|trophy|thanks|sparkle|sleep|thinking|wave|thumbs)$/.test(content)) return true;\n  if (content.length <= MAX_GIF_MESSAGE_LENGTH && /^gif:https:\/\/media\.giphy\.com\/media\/[A-Za-z0-9]+\/giphy\.gif$/.test(content)) return true;
   if (content.length <= MAX_IMAGE_MESSAGE_LENGTH && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(content)) return true;
   if (content.length <= MAX_DOCUMENT_MESSAGE_LENGTH &&
     /^data:(?:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|rtf)|text\/(?:plain|csv));name=[^;]{1,255};base64,[A-Za-z0-9+/]+={0,2}$/.test(content)) return true;

@@ -5,6 +5,21 @@ export const MAX_DOCUMENT_MESSAGE_LENGTH = 7_100_000;
 export const MAX_VIDEO_MESSAGE_LENGTH = 14_100_000;
 export const MAX_AUDIO_MESSAGE_LENGTH = 4_100_000;
 export const isGifMessageContent = (content: string): boolean => /^gif:https:\/\/media\.giphy\.com\/media\/[A-Za-z0-9]+\/giphy\.gif$/.test(content);
+const STICKERS = [
+  {id:"happy",emoji:"🥳",label:"Party time",category:"Happy"},{id:"love",emoji:"🥰",label:"Sending love",category:"Love"},
+  {id:"heart",emoji:"💖",label:"Big heart",category:"Love"},{id:"hug",emoji:"🫂",label:"Hugs",category:"Love"},
+  {id:"laugh",emoji:"🤣",label:"Laughing",category:"Funny"},{id:"silly",emoji:"🤪",label:"Silly",category:"Funny"},
+  {id:"cool",emoji:"😎",label:"Too cool",category:"Reactions"},{id:"wow",emoji:"🤯",label:"Mind blown",category:"Reactions"},
+  {id:"sad",emoji:"🥺",label:"Please",category:"Sad"},{id:"cry",emoji:"😭",label:"Crying",category:"Sad"},
+  {id:"angry",emoji:"😤",label:"Not amused",category:"Reactions"},{id:"clap",emoji:"👏",label:"Applause",category:"Celebration"},
+  {id:"fire",emoji:"🔥",label:"On fire",category:"Celebration"},{id:"trophy",emoji:"🏆",label:"Winner",category:"Celebration"},
+  {id:"thanks",emoji:"🙏",label:"Thank you",category:"Love"},{id:"sparkle",emoji:"✨",label:"Sparkles",category:"Happy"},
+  {id:"sleep",emoji:"😴",label:"Sleepy",category:"Reactions"},{id:"thinking",emoji:"🤔",label:"Thinking",category:"Reactions"},
+  {id:"wave",emoji:"👋",label:"Hello",category:"Happy"},{id:"thumbs",emoji:"👍",label:"Thumbs up",category:"Reactions"}
+] as const;
+export function isStickerMessageContent(content: string): boolean {
+  return /^sticker:(?:happy|love|heart|hug|laugh|silly|cool|wow|sad|cry|angry|clap|fire|trophy|thanks|sparkle|sleep|thinking|wave|thumbs)$/.test(content);
+}
 const DOCUMENT_TYPES: Record<string, string> = {
   pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -23,7 +38,7 @@ export function isAudioMessageContent(content: string): boolean {
     /^data:audio\/(?:webm|mp4|ogg|mpeg|wav);base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 export function isAttachmentMessageContent(content: string): boolean {
-  return isImageMessageContent(content) || isDocumentMessageContent(content) || isVideoMessageContent(content) || isAudioMessageContent(content) || isGifMessageContent(content);
+  return isImageMessageContent(content) || isDocumentMessageContent(content) || isVideoMessageContent(content) || isAudioMessageContent(content) || isGifMessageContent(content) || isStickerMessageContent(content);
 }
 function attachmentName(content: string): string { const match=content.match(/;name=([^;]+);base64,/); try{return match?decodeURIComponent(match[1]):'Document';}catch{return 'Document';} }
 
@@ -33,7 +48,7 @@ export function isImageMessageContent(content: string): boolean {
 }
 
 export function messagePreview(content: string): string {
-  return isGifMessageContent(content) ? "🎞 GIF" : isImageMessageContent(content) ? "📷 Image" : isVideoMessageContent(content) ? "🎬 " + attachmentName(content) : isAudioMessageContent(content) ? "🎙 Voice message" : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
+  return isStickerMessageContent(content) ? "🏷 Sticker" : isGifMessageContent(content) ? "🎞 GIF" : isImageMessageContent(content) ? "📷 Image" : isVideoMessageContent(content) ? "🎬 " + attachmentName(content) : isAudioMessageContent(content) ? "🎙 Voice message" : isDocumentMessageContent(content) ? "📎 " + attachmentName(content) : content;
 }
 
 async function fileToDataUrl(blob: Blob): Promise<string> {
@@ -254,6 +269,24 @@ export function GifPicker({onGifReady,disabled}:{onGifReady:(content:string)=>vo
       </div>
       {!matches.length&&<p style={{fontSize:12,opacity:.7,textAlign:"center"}}>No featured GIFs match that search.</p>}
       <div style={{fontSize:10,opacity:.55,marginTop:8,textAlign:"right"}}>GIFs provided by GIPHY</div>
+    </div>}
+  </span>;
+}
+
+
+export function StickerPicker({onStickerReady,disabled}:{onStickerReady:(content:string)=>void;disabled:boolean}) {
+  const [open,setOpen]=useState(false);
+  const [category,setCategory]=useState("All");
+  const categories=["All","Happy","Love","Funny","Sad","Celebration","Reactions"];
+  const visible=STICKERS.filter(sticker=>category==="All"||sticker.category===category);
+  return <span style={{position:"relative",display:"inline-flex"}}>
+    <button type="button" className="nc-header-action" disabled={disabled} onClick={()=>setOpen(v=>!v)} aria-label="Choose a sticker" aria-expanded={open} title="Stickers">☺</button>
+    {open&&<div role="dialog" aria-label="Sticker collection" style={{position:"absolute",bottom:48,left:0,zIndex:1200,width:"min(320px, calc(100vw - 32px))",padding:12,borderRadius:14,border:"1px solid var(--border,rgba(150,150,170,.25))",background:"var(--surface-raised,#171725)",boxShadow:"0 14px 40px rgba(0,0,0,.35)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:9}}><strong style={{fontSize:14}}>Sticker collection</strong><button type="button" onClick={()=>setOpen(false)} aria-label="Close sticker collection" style={{border:0,background:"transparent",color:"var(--text,inherit)",fontSize:20,cursor:"pointer"}}>×</button></div>
+      <div style={{display:"flex",gap:5,overflowX:"auto",paddingBottom:9}}>{categories.map(item=><button key={item} type="button" onClick={()=>setCategory(item)} style={{flexShrink:0,border:0,borderRadius:20,padding:"5px 9px",fontSize:11,cursor:"pointer",background:category===item?"var(--accent,#8b70ee)":"var(--panel,rgba(120,100,180,.12))",color:category===item?"white":"var(--text,inherit)"}}>{item}</button>)}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:7,maxHeight:260,overflowY:"auto"}}>
+        {visible.map(sticker=><button key={sticker.id} type="button" onClick={()=>{onStickerReady("sticker:"+sticker.id);setOpen(false);setCategory("All");}} title={sticker.label} aria-label={"Send sticker: "+sticker.label} style={{border:0,padding:"8px 3px",borderRadius:9,background:"var(--panel,rgba(120,100,180,.12))",color:"var(--text,inherit)",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:3}}><span style={{fontSize:34,lineHeight:1.3}}>{sticker.emoji}</span><small style={{fontSize:9,opacity:.7}}>{sticker.label}</small></button>)}
+      </div>
     </div>}
   </span>;
 }
