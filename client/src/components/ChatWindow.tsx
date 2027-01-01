@@ -11,7 +11,7 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
   return <div className="nc-typing"><span style={{color:"var(--accent)",marginRight:7}}>•••</span>{label}</div>;
 }
 interface ChatWindowProps {
-  messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[]; mentionUsers:Array<{id:string;username:string}>;
+  messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[]; mentionUsers:Array<{id:string;username:string;avatarDataUrl?:string}>;
   onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage,mode:"me"|"everyone")=>void; onPinMessage:(message:ChatMessage)=>void; onStarMessage:(message:ChatMessage)=>void; onForward:(message:ChatMessage)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void; onShowStarred:()=>void; onSearch:()=>void;
 }
 export function ChatWindow({messages,myId,currentRoom,typingUsers,mentionUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {

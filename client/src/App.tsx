@@ -45,8 +45,8 @@ export default function App() {
   const [rooms] = useState<RoomId[]>(["general","engineering","random","design"]);
   const [messages,setMessages] = useState<ChatMessage[]>([]);
   const [users,setUsers] = useState<UserSummary[]>([]);
-  const [dmUsers,setDmUsers] = useState<Array<{id:string;username:string}>>([]);
-  const [activeDm,setActiveDm] = useState<{id:string;username:string}|null>(null);
+  const [dmUsers,setDmUsers] = useState<Array<{id:string;username:string;avatarDataUrl?:string}>>([]);
+  const [activeDm,setActiveDm] = useState<{id:string;username:string;avatarDataUrl?:string}|null>(null);
   const [dmMessages,setDmMessages] = useState<DirectMessage[]>([]);
   const [groups,setGroups] = useState<GroupSummary[]>([]);
   const [groupInvitations,setGroupInvitations] = useState<GroupInvitation[]>([]);
@@ -88,6 +88,7 @@ export default function App() {
   const handleMessage = useCallback((msg:ServerMessage)=>{
     switch(msg.type){
       case "user_profile": if(msg.profile.userId===myUserId){setUserProfile(msg.profile);setProfileDraft({displayName:msg.profile.displayName,bio:msg.profile.bio,status:msg.profile.status});}else setViewedProfile(msg.profile);break;
+      case "user_avatar_updated": setUsers(prev=>prev.map(u=>u.id===msg.userId?{...u,avatarDataUrl:msg.avatarDataUrl}:u));setDmUsers(prev=>prev.map(u=>u.id===msg.userId?{...u,avatarDataUrl:msg.avatarDataUrl}:u));setGroupMembers(prev=>prev.map(u=>u.id===msg.userId?{...u,avatarDataUrl:msg.avatarDataUrl}:u));setActiveDm(prev=>prev?.id===msg.userId?{...prev,avatarDataUrl:msg.avatarDataUrl}:prev);setMessages(prev=>prev.map(m=>m.userId===msg.userId?{...m,avatarDataUrl:msg.avatarDataUrl}:m));setDmMessages(prev=>prev.map(m=>m.senderId===msg.userId?{...m,avatarDataUrl:msg.avatarDataUrl}:m));setGroupMessages(prev=>prev.map(m=>m.senderId===msg.userId?{...m,avatarDataUrl:msg.avatarDataUrl}:m));break;
       case "joined":
         setCurrentRoom(msg.room);clearUnread(`room:${msg.room}`);setUsers(msg.users||[]);
         setMessages((msg.history||[]).map(m=>({...m,deliveryStatus:m.read?"read":m.delivered?"delivered":"sent"})));

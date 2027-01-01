@@ -24,11 +24,11 @@ export interface ChatMessage {
   edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean;
 }
 
-export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; }
+export interface DirectMessage { id: string; conversationId: string; senderId: string; senderUsername: string; avatarDataUrl?: string; recipientId: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; }
 
 export interface GroupSummary { id: string; name: string; description: string; createdBy: string; createdAt: string; memberCount: number; role: "admin" | "member"; }
-export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; }
-export interface GroupMember { id: string; username: string; role: "admin" | "member"; joinedAt: string; }
+export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; avatarDataUrl?: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; }
+export interface GroupMember { id: string; username: string; role: "admin" | "member"; joinedAt: string; avatarDataUrl?: string; }
 export interface GroupInvitation { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string; }
 export interface GroupMentionNotification { id:string; userId:string; groupId:string; groupName:string; messageId:string; senderUsername:string; content:string; createdAt:string; read:boolean; }
 
@@ -92,8 +92,8 @@ export type ServerMessage =
   | { type: "user_joined"; userId: string; username: string; users: UserSummary[] }
   | { type: "user_left"; userId: string; username: string; users: UserSummary[] }
   | { type: "pong"; serverTime: number; metrics: Metrics }
-  | { type: "dm_users"; users: Array<{ id: string; username: string }> }
-  | { type: "dm_history"; user: { id: string; username: string }; messages: DirectMessage[] }
+  | { type: "dm_users"; users: Array<{ id: string; username: string; avatarDataUrl?: string }> }
+  | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl?: string }; messages: DirectMessage[] }
   | { type: "dm_message"; message: DirectMessage }
   | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: MessageReaction[] }
   | { type: "group_reaction_update"; groupId: string; messageId: string; reactions: MessageReaction[] }
