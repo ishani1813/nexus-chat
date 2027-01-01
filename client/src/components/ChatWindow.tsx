@@ -11,10 +11,10 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
   return <div className="nc-typing"><span style={{color:"var(--accent)",marginRight:7}}>•••</span>{label}</div>;
 }
 interface ChatWindowProps {
-  messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[]; mentionUsers:Array<{id:string;username:string;avatarDataUrl?:string}>;
+  messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[]; mentionUsers:Array<{id:string;username:string;avatarDataUrl?:string}>; userAvatars:Record<string,string>;
   onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage,mode:"me"|"everyone")=>void; onPinMessage:(message:ChatMessage)=>void; onStarMessage:(message:ChatMessage)=>void; onForward:(message:ChatMessage)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void; onShowStarred:()=>void; onSearch:()=>void;
 }
-export function ChatWindow({messages,myId,currentRoom,typingUsers,mentionUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {
+export function ChatWindow({messages,myId,currentRoom,typingUsers,mentionUsers,userAvatars,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {
   const [input,setInput] = useState("");
   const [attachedImage,setAttachedImage] = useState<string|null>(null);
   const [now,setNow] = useState(Date.now());
@@ -70,7 +70,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,mentionUsers,o
         <p>This is the beginning of #{currentRoom}. Start the conversation.</p>
       </div> : <>
         <div className="nc-date-divider"><span>Conversation</span></div>
-        {messages.map((msg,i)=><div id={"nc-message-"+msg.id} key={msg.id || msg.clientMsgId || i}><MessageBubble message={msg} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo} onEdit={onEdit} onDelete={onDeleteMessage} onPin={onPinMessage} onStar={onStarMessage} onForward={onForward} now={now}/></div>)}
+        {messages.map((msg,i)=><div id={"nc-message-"+msg.id} key={msg.id || msg.clientMsgId || i}><MessageBubble message={msg} avatarDataUrl={userAvatars[msg.userId]} prevMessage={messages[i-1]} myId={myId} onReaction={onReaction} onReply={setReplyTo} onEdit={onEdit} onDelete={onDeleteMessage} onPin={onPinMessage} onStar={onStarMessage} onForward={onForward} now={now}/></div>)}
       </>}
       <div ref={bottomRef}/>
     </div>

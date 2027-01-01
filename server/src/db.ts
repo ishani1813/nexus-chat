@@ -368,7 +368,7 @@ function createPostgresDb(connectionString: string): Db {
     },
     async listUsers(excludeUserId) {
       await ready;
-      const result = await pool.query<{ id: string; username: string }>("SELECT id, username FROM users WHERE id <> $1 ORDER BY username", [excludeUserId]);
+      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 ORDER BY u.username`, [excludeUserId]);
       return result.rows;
     },
     async getUserProfile(userId) {
@@ -438,7 +438,7 @@ function createPostgresDb(connectionString: string): Db {
     },
     async listGroupMembers(groupId) {
       await ready;
-      const result = await pool.query<GroupMember>(`SELECT u.id,u.username,gm.role,gm.joined_at AS "joinedAt" FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1 ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END,u.username`,[groupId]);
+      const result = await pool.query<GroupMember>(`SELECT u.id,u.username,gm.role,gm.joined_at AS "joinedAt",COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM group_members gm JOIN users u ON u.id=gm.user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE gm.group_id=$1 ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END,u.username`,[groupId]);
       return result.rows;
     },
     async addGroupMembers(groupId, memberIds) {
