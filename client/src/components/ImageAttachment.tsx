@@ -19,7 +19,7 @@ export function isVideoMessageContent(content: string): boolean {
 }
 export function isAudioMessageContent(content: string): boolean {
   return content.length <= MAX_AUDIO_MESSAGE_LENGTH &&
-    /^data:audio\\/(?:webm|mp4|ogg|mpeg|wav);base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
+    /^data:audio\/(?:webm|mp4|ogg|mpeg|wav);base64,[A-Za-z0-9+/]+={0,2}$/.test(content);
 }
 export function isAttachmentMessageContent(content: string): boolean {
   return isImageMessageContent(content) || isDocumentMessageContent(content) || isVideoMessageContent(content) || isAudioMessageContent(content);
