@@ -82,6 +82,8 @@ export type ClientMessage =
   | { type: "group_delete"; groupId: string }
   | { type: "group_invite"; groupId: string; memberIds: string[] }
   | { type: "group_invitations" }
+  | { type: "group_mention_notifications" }
+  | { type: "group_mention_notification_read"; notificationId: string }
   | { type: "group_invitation_respond"; invitationId: string; accept: boolean }
   | { type: "group_leave"; groupId: string }
   | { type: "group_transfer_admin"; groupId: string; newAdminId: string }
@@ -132,6 +134,8 @@ export type ServerMessage =
   | { type: "group_history"; group: import("./db").GroupSummary; messages: import("./db").GroupMessage[] }
   | { type: "group_members"; groupId: string; members: import("./db").GroupMember[] }
   | { type: "group_invitations"; invitations: import("./db").GroupInvitation[] }
+  | { type: "group_mention_notifications"; notifications: import("./db").GroupMentionNotification[] }
+  | { type: "group_mention_notification"; notification: import("./db").GroupMentionNotification }
   | { type: "group_message"; message: import("./db").GroupMessage }
   | { type: "group_read"; groupId: string; messageIds: string[]; readerId: string }
   | { type: "group_deleted"; groupId: string }

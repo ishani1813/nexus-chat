@@ -7,7 +7,7 @@ import { DirectMessageWindow } from "./components/DirectMessageWindow";
 import { GroupChatWindow } from "./components/GroupChatWindow";
 import { MetricsDashboard } from "./components/MetricsDashboard";
 import { genClientId } from "./utils/helpers";
-import type { ChatMessage, DirectMessage, GroupInvitation, GroupMember, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
+import type { ChatMessage, DirectMessage, GroupInvitation, GroupMentionNotification, GroupMember, GroupMessage, GroupSummary, Metrics, RoomId, ServerMessage, TypingUser, UserSummary } from "./types";
 import { clearSession, loadSession } from "./utils/api";
 import type { AuthResult } from "./utils/api";
 import { messagePreview } from "./components/ImageAttachment";
@@ -31,6 +31,8 @@ export default function App() {
   const [dmMessages,setDmMessages] = useState<DirectMessage[]>([]);
   const [groups,setGroups] = useState<GroupSummary[]>([]);
   const [groupInvitations,setGroupInvitations] = useState<GroupInvitation[]>([]);
+  const [groupMentionNotifications,setGroupMentionNotifications] = useState<GroupMentionNotification[]>([]);
+  const [pendingMentionJump,setPendingMentionJump] = useState<string|null>(null);
   const [activeGroup,setActiveGroup] = useState<GroupSummary|null>(null);
   const [groupMessages,setGroupMessages] = useState<GroupMessage[]>([]);
   const [showStarredMessages,setShowStarredMessages] = useState(false);
@@ -137,6 +139,12 @@ export default function App() {
       case "group_invitations":
         setGroupInvitations(msg.invitations);
         break;
+      case "group_mention_notifications":
+        setGroupMentionNotifications(msg.notifications);
+        break;
+      case "group_mention_notification":
+        setGroupMentionNotifications(prev=>[msg.notification,...prev.filter(item=>item.id!==msg.notification.id)].slice(0,50));
+        break;
       case "groups_list":
         setGroups(msg.groups);
         setActiveGroup(current => current ? (msg.groups.find(g => g.id === current.id) ?? null) : null);
@@ -201,7 +209,7 @@ export default function App() {
   },[currentRoom,activeDm,activeGroup,myUserId,dmMessages]);
 
   const handleMetrics = useCallback((m:Metrics)=>setMetrics(m),[]);
-  const {state:connState,rtt,sendMessage,editMessage,deleteMessage,pinMessage,starMessage,requestStarredMessages, searchMessages,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,sendDmReaction,sendGroupReaction,requestGroups,requestGroupInvitations,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
+  const {state:connState,rtt,sendMessage,editMessage,deleteMessage,pinMessage,starMessage,requestStarredMessages, searchMessages,join,switchRoom,sendTyping,sendReaction,requestDmUsers,openDm,sendDirectMessage,sendDmReaction,sendGroupReaction,requestGroups,requestGroupInvitations,requestGroupMentionNotifications,markGroupMentionNotificationRead,respondToGroupInvitation,createGroup,openGroup,requestGroupMembers,sendGroupMessage,markGroupMessagesRead,markRoomMessagesRead,markDirectMessagesRead,deleteGroup,inviteToGroup,leaveGroup,transferGroupAdmin,removeGroupMember,setGroupMemberAdmin,logout}=useWebSocket({onMessage:handleMessage,onMetrics:handleMetrics});
   markRoomReadRef.current=markRoomMessagesRead;
   markDirectReadRef.current=markDirectMessagesRead;
   markGroupReadRef.current=markGroupMessagesRead;
@@ -216,12 +224,14 @@ export default function App() {
     window.addEventListener("focus",acknowledgeVisibleRoom);
     return ()=>{ document.removeEventListener("visibilitychange",acknowledgeVisibleRoom); window.removeEventListener("focus",acknowledgeVisibleRoom); };
   },[phase,currentRoom,activeDm,activeGroup,messages,myUserId]);
-  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();}},[phase,connState,requestDmUsers,requestGroups]);
+  useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestDmUsers();requestGroups();requestGroupInvitations();requestGroupMentionNotifications();}},[phase,connState,requestDmUsers,requestGroups,requestGroupInvitations,requestGroupMentionNotifications]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string})=>{clearUnread(`dm:${user.id}`);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
   const handleOpenGroup=useCallback((group:GroupSummary)=>{clearUnread(`group:${group.id}`);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveGroup(group);setActiveDm(null);setGroupMessages([]);setGroupMembers([]);openGroup(group.id);requestGroupMembers(group.id);},[openGroup,requestGroupMembers]);
+  const handleOpenMentionNotification=useCallback((item:GroupMentionNotification)=>{markGroupMentionNotificationRead(item.id);setGroupMentionNotifications(prev=>prev.map(n=>n.id===item.id?{...n,read:true}:n));setPendingMentionJump(item.messageId);const group=groups.find(g=>g.id===item.groupId);if(group)handleOpenGroup(group);},[markGroupMentionNotificationRead,groups,handleOpenGroup]);
   const handleOpenStarredMessage=useCallback((item:{id:string;scope:"room"|"dm"|"group";scopeId:string;otherUserId?:string})=>{setShowStarredMessages(false);setPendingStarredJump({id:item.id,scope:item.scope});if(item.scope==="room"){setActiveDm(null);setActiveGroup(null);if(currentRoom!==item.scopeId)switchRoom(item.scopeId as RoomId);}else if(item.scope==="dm"){const user=dmUsers.find(u=>u.id===item.otherUserId);if(user)handleOpenDm(user);}else{const group=groups.find(g=>g.id===item.scopeId);if(group)handleOpenGroup(group);}},[currentRoom,switchRoom,dmUsers,groups,handleOpenDm,handleOpenGroup]);
   useEffect(()=>{if(!pendingStarredJump)return;const list=pendingStarredJump.scope==="room"?messages:pendingStarredJump.scope==="dm"?dmMessages:groupMessages;if(list.some(m=>m.id===pendingStarredJump.id)){const id=pendingStarredJump.id;window.setTimeout(()=>document.getElementById("nc-message-"+id)?.scrollIntoView({behavior:"smooth",block:"center"}),180);setPendingStarredJump(null);}},[pendingStarredJump,messages,dmMessages,groupMessages]);
+  useEffect(()=>{if(!pendingMentionJump||!activeGroup)return;if(groupMessages.some(message=>message.id===pendingMentionJump)){const id=pendingMentionJump;window.setTimeout(()=>document.getElementById("nc-message-"+id)?.scrollIntoView({behavior:"smooth",block:"center"}),180);setPendingMentionJump(null);}},[pendingMentionJump,activeGroup,groupMessages]);
   const handleDeleteGroup=useCallback((group:GroupSummary)=>{if(!window.confirm(`Delete "${group.name}" and all its messages? This cannot be undone.`))return;if(!deleteGroup(group.id))setErrorBanner("Not connected. Please try again.");},[deleteGroup]);
   const handleInviteGroup=useCallback((group:GroupSummary)=>{const names=window.prompt("Enter usernames to invite, separated by commas:");if(!names)return;const selected=names.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);const memberIds=dmUsers.filter(u=>selected.includes(u.username.toLowerCase())).map(u=>u.id);const missing=selected.filter(n=>!dmUsers.some(u=>u.username.toLowerCase()===n));if(missing.length){setErrorBanner("Unknown usernames: "+missing.join(", "));return;}if(!memberIds.length){setErrorBanner("Enter at least one valid username.");return;}if(!inviteToGroup(group.id,memberIds))setErrorBanner("Not connected. Please try again.");},[dmUsers,inviteToGroup]);
   const handleRespondGroupInvitation=useCallback((invitation:GroupInvitation,accept:boolean)=>{if(!respondToGroupInvitation(invitation.id,accept))setErrorBanner("Not connected. Please try again.");},[respondToGroupInvitation]);
@@ -292,11 +302,11 @@ export default function App() {
 
   return <div className="nc-app">
     <div className="nc-sidebar-wrap">
-      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+      <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={handleRoomSwitch} users={users} metrics={metrics} connState={connState} rtt={rtt} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} mentionNotifications={groupMentionNotifications} onOpenMentionNotification={handleOpenMentionNotification} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
     </div>
     {mobileSidebar&&<div className="nc-mobile-overlay" onClick={()=>setMobileSidebar(false)}>
       <div onClick={e=>e.stopPropagation()}>
-        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
+        <Sidebar rooms={rooms} currentRoom={currentRoom} onRoomSwitch={room=>{handleRoomSwitch(room);setMobileSidebar(false);}} users={users} metrics={metrics} connState={connState} rtt={rtt} onMobileClose={()=>setMobileSidebar(false)} onLogout={handleLogout} currentUserId={myUserId} dmUsers={dmUsers} activeDmId={activeDm?.id??null} onOpenDm={handleOpenDm} groups={groups} unreadCounts={unreadCounts} invitations={groupInvitations} mentionNotifications={groupMentionNotifications} onOpenMentionNotification={handleOpenMentionNotification} onRespondInvitation={handleRespondGroupInvitation} activeGroupId={activeGroup?.id??null} onOpenGroup={handleOpenGroup} onCreateGroup={handleCreateGroup}/>
       </div>
     </div>}
     {errorBanner&&<div className="nc-error-toast" role="alert">{errorBanner}</div>}

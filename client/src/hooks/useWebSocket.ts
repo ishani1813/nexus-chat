@@ -245,11 +245,13 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const deleteGroup = useCallback((groupId: string) => rawSend({ type: "group_delete", groupId }), [rawSend]);
   const inviteToGroup = useCallback((groupId: string, memberIds: string[]) => rawSend({ type: "group_invite", groupId, memberIds }), [rawSend]);
   const requestGroupInvitations = useCallback(() => rawSend({ type: "group_invitations" }), [rawSend]);
+  const requestGroupMentionNotifications = useCallback(() => rawSend({ type: "group_mention_notifications" }), [rawSend]);
+  const markGroupMentionNotificationRead = useCallback((notificationId:string) => rawSend({ type: "group_mention_notification_read", notificationId }), [rawSend]);
   const respondToGroupInvitation = useCallback((invitationId: string, accept: boolean) => rawSend({ type: "group_invitation_respond", invitationId, accept }), [rawSend]);
   const leaveGroup = useCallback((groupId: string) => rawSend({ type: "group_leave", groupId }), [rawSend]);
   const transferGroupAdmin = useCallback((groupId: string, newAdminId: string) => rawSend({ type: "group_transfer_admin", groupId, newAdminId }), [rawSend]);
   const removeGroupMember = useCallback((groupId: string, memberId: string) => rawSend({ type: "group_remove_member", groupId, memberId }), [rawSend]);
   const setGroupMemberAdmin = useCallback((groupId: string, memberId: string, isAdmin: boolean) => rawSend({ type: "group_set_admin", groupId, memberId, isAdmin }), [rawSend]);
 
-  return { state, socketId, rtt, sendMessage, editMessage, deleteMessage, pinMessage, starMessage, requestStarredMessages, searchMessages, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, sendDmReaction, sendGroupReaction, requestGroups, createGroup, openGroup, requestGroupMembers, sendGroupMessage, markGroupMessagesRead, markRoomMessagesRead, markDirectMessagesRead, deleteGroup, inviteToGroup, requestGroupInvitations, respondToGroupInvitation, leaveGroup, transferGroupAdmin, removeGroupMember, setGroupMemberAdmin, logout };
+  return { state, socketId, rtt, sendMessage, editMessage, deleteMessage, pinMessage, starMessage, requestStarredMessages, searchMessages, join, switchRoom, sendTyping, sendReaction, requestDmUsers, openDm, sendDirectMessage, sendDmReaction, sendGroupReaction, requestGroups, createGroup, openGroup, requestGroupMembers, sendGroupMessage, markGroupMessagesRead, markRoomMessagesRead, markDirectMessagesRead, deleteGroup, inviteToGroup, requestGroupInvitations, requestGroupMentionNotifications, markGroupMentionNotificationRead, respondToGroupInvitation, leaveGroup, transferGroupAdmin, removeGroupMember, setGroupMemberAdmin, logout };
 }

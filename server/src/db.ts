@@ -12,6 +12,7 @@ export type GroupSummary = { id: string; name: string; description: string; crea
 export type GroupMessage = { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId: string | null; replyToContent: string | null; replyToUsername: string | null; delivered?: boolean; read?: boolean; edited?: boolean; pinned?: boolean; starred?: boolean };
 export type GroupMember = { id: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type GroupInvitation = { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string };
+export type GroupMentionNotification = { id:string; userId:string; groupId:string; groupName:string; messageId:string; senderUsername:string; content:string; createdAt:string; read:boolean };
 export type StarredMessageRecord = { id:string; scope:"room"|"dm"|"group"; scopeId:string; content:string; timestamp:string; senderUsername:string; contextName:string; otherUserId?:string };
 export type MessageSearchRecord = { id:string; scope:"room"|"dm"|"group"; scopeId:string; content:string; timestamp:string; senderUsername:string; contextName:string; otherUserId?:string };
 
@@ -45,6 +46,9 @@ export interface Db {
   setGroupMemberAdmin(groupId: string, userId: string, isAdmin: boolean): Promise<boolean>;
   createGroupInvitations(groupId: string, inviterId: string, memberIds: string[]): Promise<void>;
   listGroupInvitations(userId: string): Promise<GroupInvitation[]>;
+  createGroupMentionNotification(notification: GroupMentionNotification): Promise<void>;
+  listGroupMentionNotifications(userId: string): Promise<GroupMentionNotification[]>;
+  markGroupMentionNotificationRead(notificationId: string, userId: string): Promise<void>;
   respondToGroupInvitation(invitationId: string, userId: string, accept: boolean): Promise<string | undefined>;
   insertGroupMessage(message: GroupMessage): Promise<void>;
   getRecentGroupMessages(groupId: string, limit?: number): Promise<GroupMessage[]>;
@@ -73,6 +77,8 @@ function createSqliteDb(dbPath: string): Db {
     CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members (user_id);
     CREATE TABLE IF NOT EXISTS group_invitations (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, inviter_id TEXT NOT NULL, invitee_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, UNIQUE(group_id, invitee_id));
     CREATE INDEX IF NOT EXISTS idx_group_invitations_invitee ON group_invitations (invitee_id, status);
+    CREATE TABLE IF NOT EXISTS group_mention_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT NOT NULL, group_name TEXT NOT NULL, message_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL, read BOOLEAN NOT NULL DEFAULT FALSE);
+    CREATE INDEX IF NOT EXISTS idx_group_mentions_user_created ON group_mention_notifications (user_id, created_at);
 
     CREATE TABLE IF NOT EXISTS group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, reply_to_content TEXT, reply_to_username TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
@@ -208,6 +214,9 @@ function createSqliteDb(dbPath: string): Db {
       const add=db.prepare("INSERT INTO group_invitations (id,group_id,inviter_id,invitee_id,status,created_at) VALUES (?,?,?,?, 'pending',?) ON CONFLICT(group_id,invitee_id) DO NOTHING");
       const tx=db.transaction(()=>{for(const userId of [...new Set(memberIds)]) add.run(require("crypto").randomUUID(),groupId,inviterId,userId,new Date().toISOString());});tx();
     },
+    async createGroupMentionNotification(notification) { db.prepare("INSERT INTO group_mention_notifications (id,user_id,group_id,group_name,message_id,sender_username,content,created_at,read) VALUES (?,?,?,?,?,?,?,?,0) ON CONFLICT(id) DO NOTHING").run(notification.id,notification.userId,notification.groupId,notification.groupName,notification.messageId,notification.senderUsername,notification.content,notification.createdAt); },
+    async listGroupMentionNotifications(userId) { return db.prepare("SELECT id,user_id AS userId,group_id AS groupId,group_name AS groupName,message_id AS messageId,sender_username AS senderUsername,content,created_at AS createdAt,read FROM group_mention_notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50").all(userId) as GroupMentionNotification[]; },
+    async markGroupMentionNotificationRead(notificationId,userId) { db.prepare("UPDATE group_mention_notifications SET read=1 WHERE id=? AND user_id=?").run(notificationId,userId); },
     async listGroupInvitations(userId) {
       return db.prepare("SELECT i.id,i.group_id AS groupId,g.name AS groupName,i.inviter_id AS inviterId,u.username AS inviterUsername,i.created_at AS createdAt FROM group_invitations i JOIN groups g ON g.id=i.group_id JOIN users u ON u.id=i.inviter_id WHERE i.invitee_id=? AND i.status='pending' ORDER BY i.created_at DESC").all(userId) as GroupInvitation[];
     },
@@ -268,6 +277,8 @@ function createPostgresDb(connectionString: string): Db {
     CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members (user_id);
     CREATE TABLE IF NOT EXISTS group_invitations (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, inviter_id TEXT NOT NULL, invitee_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, UNIQUE(group_id, invitee_id));
     CREATE INDEX IF NOT EXISTS idx_group_invitations_invitee ON group_invitations (invitee_id, status);
+    CREATE TABLE IF NOT EXISTS group_mention_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, group_id TEXT NOT NULL, group_name TEXT NOT NULL, message_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL, read BOOLEAN NOT NULL DEFAULT FALSE);
+    CREATE INDEX IF NOT EXISTS idx_group_mentions_user_created ON group_mention_notifications (user_id, created_at);
     CREATE TABLE IF NOT EXISTS group_messages (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, pinned BOOLEAN NOT NULL DEFAULT FALSE);
     CREATE INDEX IF NOT EXISTS idx_group_messages_group_timestamp ON group_messages (group_id, timestamp);
     CREATE TABLE IF NOT EXISTS reactions (message_id TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL, emoji TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (message_id, user_id, emoji));
@@ -437,6 +448,9 @@ function createPostgresDb(connectionString: string): Db {
     async createGroupInvitations(groupId,inviterId,memberIds) {
       await ready;for(const userId of [...new Set(memberIds)])await pool.query("INSERT INTO group_invitations (id,group_id,inviter_id,invitee_id,status,created_at) VALUES ($1,$2,$3,$4,'pending',$5) ON CONFLICT (group_id,invitee_id) DO NOTHING",[require("crypto").randomUUID(),groupId,inviterId,userId,new Date().toISOString()]);
     },
+    async createGroupMentionNotification(notification) { await ready; await pool.query("INSERT INTO group_mention_notifications (id,user_id,group_id,group_name,message_id,sender_username,content,created_at,read) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,FALSE) ON CONFLICT(id) DO NOTHING",[notification.id,notification.userId,notification.groupId,notification.groupName,notification.messageId,notification.senderUsername,notification.content,notification.createdAt]); },
+    async listGroupMentionNotifications(userId) { await ready; const result=await pool.query<GroupMentionNotification>('SELECT id,user_id AS "userId",group_id AS "groupId",group_name AS "groupName",message_id AS "messageId",sender_username AS "senderUsername",content,created_at AS "createdAt",read FROM group_mention_notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',[userId]); return result.rows; },
+    async markGroupMentionNotificationRead(notificationId,userId) { await ready; await pool.query("UPDATE group_mention_notifications SET read=TRUE WHERE id=$1 AND user_id=$2",[notificationId,userId]); },
     async listGroupInvitations(userId) {
       await ready;const result=await pool.query<GroupInvitation>('SELECT i.id,i.group_id AS "groupId",g.name AS "groupName",i.inviter_id AS "inviterId",u.username AS "inviterUsername",i.created_at AS "createdAt" FROM group_invitations i JOIN groups g ON g.id=i.group_id JOIN users u ON u.id=i.inviter_id WHERE i.invitee_id=$1 AND i.status=\'pending\' ORDER BY i.created_at DESC',[userId]);return result.rows;
     },

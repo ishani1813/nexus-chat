@@ -593,6 +593,16 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         send(ws, { type: "group_invitations", invitations: await db.listGroupInvitations(session.userId) });
         break;
       }
+      case "group_mention_notifications": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        send(ws, { type: "group_mention_notifications", notifications: await db.listGroupMentionNotifications(session.userId) });
+        break;
+      }
+      case "group_mention_notification_read": {
+        if (!session || typeof msg.notificationId !== "string" || msg.notificationId.length > 128) { send(ws, { type: "error", message: "Invalid mention notification." }); return; }
+        await db.markGroupMentionNotificationRead(msg.notificationId, session.userId);
+        break;
+      }
 
       case "group_invitation_respond": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
@@ -785,6 +795,17 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Group message could not be saved." }); return;
         }
         metrics.totalMessages++;
+        try {
+          const group = await db.getGroup(groupId, session.userId);
+          const members = await db.listGroupMembers(groupId);
+          const mentionedNames = [...new Set([...message.content.matchAll(/@([a-zA-Z0-9_.-]+)/g)].map(match => match[1].toLowerCase()))];
+          for (const member of members) {
+            if (member.id === session.userId || !mentionedNames.includes(member.username.toLowerCase())) continue;
+            const notification = { id: uuidv4(), userId: member.id, groupId, groupName: group?.name || "Group", messageId: message.id, senderUsername: session.username, content: message.content.slice(0, 240), createdAt: message.timestamp, read: false };
+            await db.createGroupMentionNotification(notification);
+            for (const recipientSession of sessions.values()) if (recipientSession.userId === member.id) send(recipientSession.ws, { type: "group_mention_notification", notification });
+          }
+        } catch (err) { console.error("[group_mentions] notification creation failed:", err); }
         const onlineRecipientIds = new Set<string>();
         for (const recipientSession of sessions.values()) {
           if (recipientSession.userId !== session.userId &&

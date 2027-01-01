@@ -30,6 +30,7 @@ export interface GroupSummary { id: string; name: string; description: string; c
 export interface GroupMessage { id: string; groupId: string; senderId: string; senderUsername: string; content: string; timestamp: string; replyToId?: string | null; replyToContent?: string | null; replyToUsername?: string | null; delivered?: boolean; read?: boolean; reactions?: MessageReaction[]; edited?: boolean; deleted?: boolean; pinned?: boolean; starred?: boolean; }
 export interface GroupMember { id: string; username: string; role: "admin" | "member"; joinedAt: string; }
 export interface GroupInvitation { id: string; groupId: string; groupName: string; inviterId: string; inviterUsername: string; createdAt: string; }
+export interface GroupMentionNotification { id:string; userId:string; groupId:string; groupName:string; messageId:string; senderUsername:string; content:string; createdAt:string; read:boolean; }
 
 export interface UserSummary {
   id: string;
@@ -97,6 +98,8 @@ export type ServerMessage =
   | { type: "group_history"; group: GroupSummary; messages: GroupMessage[] }
   | { type: "group_members"; groupId: string; members: GroupMember[] }
   | { type: "group_invitations"; invitations: GroupInvitation[] }
+  | { type: "group_mention_notifications"; notifications: GroupMentionNotification[] }
+  | { type: "group_mention_notification"; notification: GroupMentionNotification }
   | { type: "group_message"; message: GroupMessage }
   | { type: "group_read"; groupId: string; messageIds: string[]; readerId: string }
   | { type: "group_deleted"; groupId: string }
@@ -132,6 +135,8 @@ export type ClientMessage =
   | { type: "group_delete"; groupId: string }
   | { type: "group_invite"; groupId: string; memberIds: string[] }
   | { type: "group_invitations" }
+  | { type: "group_mention_notifications" }
+  | { type: "group_mention_notification_read"; notificationId: string }
   | { type: "group_invitation_respond"; invitationId: string; accept: boolean }
   | { type: "group_leave"; groupId: string }
   | { type: "group_transfer_admin"; groupId: string; newAdminId: string }
