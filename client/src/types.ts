@@ -115,7 +115,7 @@ export type ClientMessage =
   | { type: "join"; username: string; room: RoomId }
   | { type: "profile_get" }
   | { type: "profile_view"; userId: string }
-  | { type: "profile_update"; displayName:string; bio:string; status:string }
+  | { type: "profile_update"; displayName:string; bio:string; status:string; avatarDataUrl?:string }
   | { type: "message"; content: string; clientMsgId: string; replyToId?: string | null }
   | { type: "message_delete"; scope: "room" | "dm" | "group"; messageId: string; conversationId?: string; groupId?: string }
   | { type: "message_pin"; scope: "room" | "dm" | "group"; messageId: string; pinned: boolean; conversationId?: string; groupId?: string }
