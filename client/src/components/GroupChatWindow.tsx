@@ -21,13 +21,13 @@ export function GroupChatWindow({group,messages,members,typingUsers,onTyping,myI
   const typingStopTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const handleInput=(value:string)=>{setInput(value);onTyping(!!value.trim());if(typingStopTimer.current)clearTimeout(typingStopTimer.current);if(value.trim())typingStopTimer.current=setTimeout(()=>onTyping(false),1800);};
   useEffect(()=>()=>{if(typingStopTimer.current)clearTimeout(typingStopTimer.current);onTyping(false);},[onTyping]);
-  const mentionMatch=input.match(/(?:^|\\s)@([a-zA-Z0-9_.-]*)$/);
+  const mentionMatch=input.match(/(?:^|[^a-zA-Z0-9_.-])@([a-zA-Z0-9_.-]*)$/);
   const mentionQuery=mentionMatch?.[1]??null;
   const mentionOptions=mentionQuery===null?[]:members.filter(member=>member.id!==myId&&member.username.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0,6);
   const insertMention=(username:string)=>{
-    const match=input.match(/(?:^|\\s)@([a-zA-Z0-9_.-]*)$/);
+    const match=input.match(/(?:^|[^a-zA-Z0-9_.-])@([a-zA-Z0-9_.-]*)$/);
     if(!match)return;
-    setInput(input.slice(0,match.index!)+match[0].replace(/@[a-zA-Z0-9_.-]*$/,"")+"@"+username+" ");
+    setInput(input.slice(0,match.index!)+match[0].slice(0,match[0].lastIndexOf("@"))+"@"+username+" ");
   };
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[messages]);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[]);

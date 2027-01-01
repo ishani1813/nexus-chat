@@ -11,10 +11,10 @@ function TypingIndicator({typingUsers}:{typingUsers:TypingUser[]}) {
   return <div className="nc-typing"><span style={{color:"var(--accent)",marginRight:7}}>•••</span>{label}</div>;
 }
 interface ChatWindowProps {
-  messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[];
+  messages:ChatMessage[]; myId:string|null; currentRoom:RoomId; typingUsers:TypingUser[]; mentionUsers:Array<{id:string;username:string}>;
   onSend:(content:string,replyToId?:string|null)=>void; onEdit:(message:ChatMessage)=>void; onDeleteMessage:(message:ChatMessage,mode:"me"|"everyone")=>void; onPinMessage:(message:ChatMessage)=>void; onStarMessage:(message:ChatMessage)=>void; onForward:(message:ChatMessage)=>void; onTyping:(isTyping:boolean)=>void; onReaction:(messageId:string,emoji:string)=>void; connState:ConnState; onMenuOpen:()=>void; theme:"dark"|"light"; onToggleTheme:()=>void; onShowStarred:()=>void; onSearch:()=>void;
 }
-export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {
+export function ChatWindow({messages,myId,currentRoom,typingUsers,mentionUsers,onSend,onEdit,onDeleteMessage,onPinMessage,onStarMessage,onForward,onTyping,onReaction,connState,onMenuOpen,theme,onToggleTheme,onShowStarred,onSearch}:ChatWindowProps) {
   const [input,setInput] = useState("");
   const [attachedImage,setAttachedImage] = useState<string|null>(null);
   const [now,setNow] = useState(Date.now());
@@ -26,6 +26,10 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
   const typingTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const meta = ROOM_META[currentRoom] || {icon:"◈",desc:""};
   const canSend = connState === "connected" && (input.trim().length > 0 || !!attachedImage);
+  const mentionMatch=input.match(/(?:^|[^A-Za-z0-9_.-])@([A-Za-z0-9_.-]*)$/);
+  const mentionQuery=mentionMatch?.[1]??null;
+  const mentionOptions=mentionQuery===null?[]:mentionUsers.filter(user=>user.id!==myId&&user.username.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0,6);
+  const insertMention=(username:string)=>{if(!mentionMatch)return;const prefix=mentionMatch[0].slice(0,mentionMatch[0].lastIndexOf("@"));setInput(input.slice(0,mentionMatch.index!)+prefix+"@"+username+" ");};
 
   useEffect(()=>{bottomRef.current?.scrollIntoView({behavior:"smooth"});},[messages]);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[]);
@@ -83,6 +87,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
           previewConfig={{showPreview:false}}
         />
       </div>}
+      {mentionQuery!==null&&mentionOptions.length>0&&<div role="listbox" aria-label="Mention suggestions" style={{position:"absolute",bottom:76,left:18,zIndex:30,minWidth:210,padding:6,borderRadius:12,background:"var(--surface-raised,#151521)",border:"1px solid var(--border-strong,rgba(188,178,255,.2))",boxShadow:"0 12px 35px rgba(0,0,0,.28)"}}>{mentionOptions.map(user=><button key={user.id} type="button" role="option" onClick={()=>insertMention(user.username)} style={{display:"flex",width:"100%",alignItems:"center",gap:9,padding:"8px 10px",border:0,borderRadius:8,background:"transparent",color:"var(--text,#f4f2ff)",cursor:"pointer",textAlign:"left"}}>@{user.username}</button>)}</div>}
       <div className="nc-composer">
         <ImageAttachmentPicker onImageReady={setAttachedImage} disabled={connState!=="connected"}/><DocumentAttachmentPicker onFileReady={setAttachedImage} disabled={connState!=="connected"}/><VideoAttachmentPicker onVideoReady={setAttachedImage} disabled={connState!=="connected"}/><VoiceMessageRecorder onAudioReady={setAttachedImage} disabled={connState!=="connected"||!!attachedImage}/><GifPicker onGifReady={setAttachedImage} disabled={connState!=="connected"}/><StickerPicker onStickerReady={setAttachedImage} disabled={connState!=="connected"}/><button type="button" onClick={()=>setShowEmojiPicker(prev=>!prev)}
           disabled={connState!=="connected"} aria-label="Open emoji picker" aria-expanded={showEmojiPicker}

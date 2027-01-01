@@ -408,6 +408,18 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Message could not be saved. Please try again." });
           return;
         }
+        try {
+          const mentionedNames=[...new Set([...message.content.matchAll(/@([a-zA-Z0-9_.-]+)/g)].map(match=>match[1].toLowerCase()))];
+          if(mentionedNames.length){
+            const candidates=await db.listUsers(session.userId);
+            for(const candidate of candidates){
+              if(!mentionedNames.includes(candidate.username.toLowerCase()))continue;
+              const notification={id:uuidv4(),userId:candidate.id,groupId:"workspace:"+session.room,groupName:"#"+session.room,messageId:message.id,senderUsername:session.username,content:message.content.slice(0,240),createdAt:message.timestamp,read:false};
+              await db.createGroupMentionNotification(notification);
+              for(const recipientSession of sessions.values())if(recipientSession.userId===candidate.id)send(recipientSession.ws,{type:"group_mention_notification",notification});
+            }
+          }
+        } catch(err){console.error("[workspace_mentions] notification creation failed:",err);}
         const delivered = broadcast(session.room, { type: "message", message }, socketId);
         message.delivered = delivered > 0;
         if(message.delivered) await db.markRoomMessageDelivered(message.id);
