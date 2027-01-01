@@ -95,6 +95,7 @@ export type ClientMessage =
 
 // ── Messages the server sends to the client ──────────────────────────────────
 export type ServerMessage =
+  | { type: "user_profile"; profile: import("./db").UserProfile }
   | { type: "welcome"; socketId: string; rooms: readonly RoomId[]; metrics: Metrics }
   | {
       type: "joined";
