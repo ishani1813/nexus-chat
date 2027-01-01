@@ -78,7 +78,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,mentionUsers,o
     <div className="nc-composer-wrap" style={{position:"relative"}}>
       {replyTo&&<div className="nc-reply-preview"><span>Replying to <strong>{replyTo.username}</strong>: {messagePreview(replyTo.content).slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}{attachedImage&&<ImageAttachmentPreview src={attachedImage} onRemove={()=>setAttachedImage(null)}/>}
       <TypingIndicator typingUsers={typingUsers}/>
-      {showEmojiPicker && <div style={{position:"absolute",bottom:"76px",right:"20px",zIndex:1000}}>
+      {showEmojiPicker && <div style={{position:"absolute",bottom:"76px",right:"20px",zIndex:1000}}><button type="button" onClick={()=>setShowEmojiPicker(false)} aria-label="Close emoji picker" title="Close emoji picker" style={{position:"absolute",top:6,right:6,zIndex:1001,width:28,height:28,borderRadius:8,border:"1px solid var(--border-strong,rgba(188,178,255,.25))",background:"var(--surface-raised,#171725)",color:"var(--text,#f4f2ff)",fontSize:20,lineHeight:1,cursor:"pointer"}}>×</button>
         <EmojiPicker
           onEmojiClick={(emojiData)=>handleInput(input + emojiData.emoji)}
           colorScheme={theme}
