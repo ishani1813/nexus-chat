@@ -31,7 +31,7 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from "./types";
-import { createDb } from "./db";
+import { createDb, type DirectMessage, type GroupMessage } from "./db";
 import { register, login, verifyToken, AuthError } from "./auth";
 
 const db = createDb();
@@ -558,7 +558,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         // separately by the recipient client only while the conversation is visible.
         const replyTarget = typeof replyToId === "string" ? (await db.getRecentDirectMessages(conversationId, MAX_HISTORY)).find(item => item.id === replyToId) : undefined;
         if (replyToId != null && !replyTarget) { send(ws, { type: "error", message: "Reply target not found in this conversation." }); return; }
-        const message = {
+        const message: DirectMessage = {
           id: uuidv4(), conversationId,
           senderId: session.userId, senderUsername: session.username, recipientId: target.id,
           content: content.trim(), timestamp: new Date().toISOString(), replyToId: replyTarget?.id ?? null, replyToContent: replyTarget?.content ?? null, replyToUsername: replyTarget?.senderUsername ?? null, delivered: targetSessions.length>0, read: false,
@@ -830,7 +830,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           replyToContent = target.content;
           replyToUsername = target.senderUsername;
         }
-        const message = {
+        const message: GroupMessage = {
           id: uuidv4(), groupId, senderId: session.userId,
           senderUsername: session.username, content: content.trim(),
           timestamp: new Date().toISOString(), replyToId, replyToContent, replyToUsername, delivered: false,
