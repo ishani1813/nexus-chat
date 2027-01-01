@@ -84,7 +84,7 @@ export function ChatWindow({messages,myId,currentRoom,typingUsers,onSend,onEdit,
         />
       </div>}
       <div className="nc-composer">
-        <ImageAttachmentPicker onImageReady={setAttachedImage} disabled={connState!=="connected"}/><DocumentAttachmentPicker onFileReady={setAttachedImage} disabled={connState!=="connected"}/><VideoAttachmentPicker onVideoReady={setAttachedImage} disabled={connState!=="connected"}/><button type="button" onClick={()=>setShowEmojiPicker(prev=>!prev)}
+        <ImageAttachmentPicker onImageReady={setAttachedImage} disabled={connState!=="connected"}/><DocumentAttachmentPicker onFileReady={setAttachedImage} disabled={connState!=="connected"}/><VideoAttachmentPicker onVideoReady={setAttachedImage} disabled={connState!=="connected"}/><VoiceMessageRecorder onAudioReady={setAttachedImage} disabled={connState!=="connected"||!!attachedImage}/><button type="button" onClick={()=>setShowEmojiPicker(prev=>!prev)}
           disabled={connState!=="connected"} aria-label="Open emoji picker" aria-expanded={showEmojiPicker}
           style={{background:"transparent",border:0,padding:"6px",fontSize:22,cursor:"pointer",opacity:connState==="connected"?1:.4}}>
           😊
