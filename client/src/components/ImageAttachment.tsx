@@ -132,8 +132,8 @@ export function ImageAttachmentPreview({ src, onRemove }: {
   return <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",marginBottom:8,
     borderRadius:10,border:"1px solid var(--border,rgba(150,150,170,.2))",
     background:"var(--panel,rgba(120,100,180,.08))",width:"fit-content",maxWidth:"100%"}}>
-    {isGifMessageContent(src) ? <img src={src.slice(4)} alt="GIF ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>{isAudioMessageContent(src)?"🎙":isVideoMessageContent(src)?"🎬":"📎"}</span>}
-    <span style={{fontSize:12,opacity:.75,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{isAudioMessageContent(src)?"Voice message ready to send":isDocumentMessageContent(src)||isVideoMessageContent(src) ? attachmentName(src) : "Image ready to send"}</span>
+    {isStickerMessageContent(src) ? <span aria-label="Sticker ready to send" style={{fontSize:34}}>☺</span> : isGifMessageContent(src) ? <img src={src.slice(4)} alt="GIF ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : isImageMessageContent(src) ? <img src={src} alt="Image ready to send" style={{width:76,height:64,objectFit:"cover",borderRadius:7}} /> : <span aria-hidden="true" style={{fontSize:28}}>{isAudioMessageContent(src)?"🎙":isVideoMessageContent(src)?"🎬":"📎"}</span>}
+    <span style={{fontSize:12,opacity:.75,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{isAudioMessageContent(src)?"Voice message ready to send":isDocumentMessageContent(src)||isVideoMessageContent(src) ? attachmentName(src) : isStickerMessageContent(src)?"Sticker ready to send":"Image ready to send"}</span>
     <button type="button" onClick={onRemove} aria-label="Remove attachment"
       style={{border:0,background:"transparent",color:"var(--text,#fff)",cursor:"pointer",fontSize:20}}>×</button>
   </div>;
@@ -212,6 +212,10 @@ export function VoiceMessageRecorder({ onAudioReady, disabled }: { onAudioReady:
 }
 
 export function MessageContent({ content }: { content: string }) {
+  if(isStickerMessageContent(content)) {
+    const sticker=STICKERS.find(item=>content==="sticker:"+item.id);
+    return <span role="img" aria-label={sticker?.label||"Sticker"} title={sticker?.label} style={{display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:68,lineHeight:1.2,minWidth:92,minHeight:86,filter:"drop-shadow(0 4px 5px rgba(0,0,0,.18))"}}>{sticker?.emoji}</span>;
+  }
   if(isGifMessageContent(content)) return <img src={content.slice(4)} alt="Shared GIF" loading="lazy" decoding="async" style={{display:"block",width:"min(300px,65vw)",maxHeight:280,objectFit:"contain",borderRadius:9}} />;
   if(isAudioMessageContent(content)){
     return <audio controls preload="metadata" aria-label="Voice message" style={{display:"block",width:"min(280px,65vw)",maxWidth:"100%"}} src={content}/>;
