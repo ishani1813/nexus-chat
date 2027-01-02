@@ -597,9 +597,8 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (typeof targetUserId !== "string" || targetUserId === session.userId || targetUserId.length > 128) {
           send(ws, { type: "error", message: "Invalid conversation user" }); return;
         }
-        const targetProfile = await db.getUserProfile(targetUserId);
-        if (!targetProfile) { send(ws, { type: "error", message: "User not found" }); return; }
-        const target = {id:targetProfile.userId,username:targetProfile.username,avatarDataUrl:targetProfile.avatarDataUrl};
+        const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
+        if (!target) { send(ws, { type: "error", message: "User not found or unavailable" }); return; }
         const blockedByUser = await db.isUserBlockedBy(session.userId,targetUserId);
         const conversationId = getConversationId(session.userId, target.id);
         session.activeDmUserId = target.id;
