@@ -158,7 +158,7 @@ export default function App() {
         setBlockedUsers(msg.users);
         break;
       case "dm_block_updated":
-        if(msg.blocked&&msg.blockerId!==myUserId&&activeDm?.id===msg.blockerId){setActiveDm(null);setDmMessages([]);}
+        if(msg.blocked&&activeDm?.id===msg.targetUserId){setActiveDm(null);setDmMessages([]);}
         break;
       case "dm_history":
         clearUnread(`dm:${msg.user.id}`);
