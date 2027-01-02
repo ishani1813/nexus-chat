@@ -101,8 +101,6 @@ export type ServerMessage =
   | { type: "archive_updated"; key: string; archived: boolean }
   | { type: "dm_conversation_cleared"; otherUserId: string }
   | { type: "dm_conversation_deleted"; otherUserId: string }
-  | { type: "dm_conversation_cleared"; otherUserId: string }
-  | { type: "dm_conversation_deleted"; otherUserId: string }
   | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl?: string }; messages: DirectMessage[]; blockedByUser?: boolean }
   | { type: "dm_message"; message: DirectMessage }
   | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: MessageReaction[] }
