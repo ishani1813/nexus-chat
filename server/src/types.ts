@@ -84,8 +84,6 @@ export type ClientMessage =
   | { type: "archive_set"; scope: "dm"|"group"; scopeId: string; archived: boolean }
   | { type: "dm_clear"; targetUserId: string }
   | { type: "dm_delete"; targetUserId: string }
-  | { type: "dm_clear"; targetUserId: string }
-  | { type: "dm_delete"; targetUserId: string }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string; replyToId?: string | null }
   | { type: "dm_read"; conversationId: string; messageIds: string[] }
