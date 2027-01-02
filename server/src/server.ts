@@ -639,7 +639,10 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         metrics.totalMessages++;
         message.avatarDataUrl = session.avatarDataUrl || "";
         for (const recipientSession of sessions.values()) {
-          if (recipientSession.userId === session.userId || recipientSession.userId === target.id) send(recipientSession.ws, { type: "dm_message", message });
+          if (recipientSession.userId === session.userId || recipientSession.userId === target.id) {
+            send(recipientSession.ws, { type: "dm_message", message });
+            send(recipientSession.ws, { type: "dm_users", users: await db.listUsers(recipientSession.userId) });
+          }
         }
         break;
       }
