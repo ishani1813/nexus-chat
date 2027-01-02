@@ -553,6 +553,27 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         await db.setConversationArchived(session.userId,msg.scope,msg.scopeId,msg.archived);
         send(ws,{type:"archive_updated",key:msg.scope+":"+msg.scopeId,archived:msg.archived}); break;
       }
+      case "dm_clear":
+      case "dm_delete": {
+        if (!session) { send(ws,{type:"error",message:"Join a room first"}); return; }
+        const targetUserId=msg.targetUserId;
+        if(typeof targetUserId!=="string" || !targetUserId || targetUserId===session.userId || targetUserId.length>128 || !await db.getUserProfile(targetUserId) || await db.areUsersBlocked(session.userId,targetUserId)){
+          send(ws,{type:"error",message:"Invalid direct conversation."}); return;
+        }
+        const conversationId=getConversationId(session.userId,targetUserId);
+        const now=new Date().toISOString();
+        try {
+          if(msg.type==="dm_clear") {
+            await db.clearDirectConversation(session.userId,conversationId,now);
+            for(const activeSession of sessions.values()) if(activeSession.userId===session.userId) send(activeSession.ws,{type:"dm_conversation_cleared",otherUserId:targetUserId});
+          } else {
+            await db.deleteDirectConversation(session.userId,targetUserId,now);
+            for(const activeSession of sessions.values()) if(activeSession.userId===session.userId) send(activeSession.ws,{type:"dm_conversation_deleted",otherUserId:targetUserId});
+          }
+        } catch(err) { console.error("[dm_conversation_action] failed:",err); send(ws,{type:"error",message:"Could not update this conversation."}); }
+        break;
+      }
+
       case "dm_block": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const targetUserId=msg.targetUserId;
@@ -576,14 +597,15 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (typeof targetUserId !== "string" || targetUserId === session.userId || targetUserId.length > 128) {
           send(ws, { type: "error", message: "Invalid conversation user" }); return;
         }
-        const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
-        if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
+        const targetProfile = await db.getUserProfile(targetUserId);
+        if (!targetProfile) { send(ws, { type: "error", message: "User not found" }); return; }
+        const target = {id:targetProfile.userId,username:targetProfile.username,avatarDataUrl:targetProfile.avatarDataUrl};
         const blockedByUser = await db.isUserBlockedBy(session.userId,targetUserId);
         const conversationId = getConversationId(session.userId, target.id);
         session.activeDmUserId = target.id;
         session.activeGroupId = undefined;
         if(blockedByUser){send(ws,{type:"dm_history",user:target,messages:[],blockedByUser:true});return;}
-        const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
+        const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY, session.userId);
         const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
         if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
         send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, avatarDataUrl: (await db.getUserProfile(message.senderId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(session.userId,"dm",conversationId)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))), blockedByUser:false });
@@ -598,8 +620,9 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         }
         if (isRateLimited(socketId)) { send(ws, { type: "error", message: "You're sending messages too fast. Slow down a bit." }); return; }
         if(await db.areUsersBlocked(session.userId,targetUserId)){send(ws,{type:"error",message:"Message not sent. One of you has blocked the other."});return;}
-        const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
-        if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
+        const targetProfile = await db.getUserProfile(targetUserId);
+        if (!targetProfile) { send(ws, { type: "error", message: "User not found" }); return; }
+        const target = {id:targetProfile.userId,username:targetProfile.username,avatarDataUrl:targetProfile.avatarDataUrl};
         const conversationId = getConversationId(session.userId, target.id);
         const targetSessions = [...sessions.values()].filter(item=>item.userId===target.id && item.ws.readyState===WebSocket.OPEN);
         // A connected recipient means delivered, not read. Read is acknowledged
