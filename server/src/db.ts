@@ -80,7 +80,6 @@ function createSqliteDb(dbPath: string): Db {
     CREATE TABLE IF NOT EXISTS user_blocks (blocker_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (blocker_id, blocked_user_id));
     CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks (blocked_user_id);
     CREATE TABLE IF NOT EXISTS muted_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
-    CREATE TABLE IF NOT EXISTS muted_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
@@ -308,6 +307,7 @@ function createPostgresDb(connectionString: string): Db {
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', avatar_data_url TEXT NOT NULL DEFAULT '');
     ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS avatar_data_url TEXT NOT NULL DEFAULT '';
+    CREATE TABLE IF NOT EXISTS muted_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
     CREATE TABLE IF NOT EXISTS user_blocks (blocker_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (blocker_id, blocked_user_id));
     CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks (blocked_user_id);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE, edited BOOLEAN NOT NULL DEFAULT FALSE);
