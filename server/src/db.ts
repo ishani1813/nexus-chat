@@ -31,6 +31,8 @@ export interface Db {
   setConversationMuted(userId: string, scope: 'dm'|'group', scopeId: string, muted: boolean): Promise<void>;
   listArchivedConversations(userId: string): Promise<string[]>;
   setConversationArchived(userId: string, scope: 'dm'|'group', scopeId: string, archived: boolean): Promise<void>;
+  clearDirectConversation(userId: string, conversationId: string, clearedAt: string): Promise<void>;
+  deleteDirectConversation(userId: string, otherUserId: string, deletedAt: string): Promise<void>;
   getUserProfile(userId: string): Promise<UserProfile | undefined>;
   updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string; avatarDataUrl: string }): Promise<UserProfile | undefined>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
@@ -41,7 +43,7 @@ export interface Db {
   listStarredMessageIds(userId: string, kind: "room" | "dm" | "group", scopeId: string): Promise<string[]>;
   listStarredMessages(userId: string): Promise<StarredMessageRecord[]>;
   searchMessages(userId: string, query: string, limit?: number): Promise<MessageSearchRecord[]>;
-  getRecentDirectMessages(conversationId: string, limit?: number): Promise<DirectMessage[]>;
+  getRecentDirectMessages(conversationId: string, limit?: number, userId?: string): Promise<DirectMessage[]>;
   markDirectMessagesRead(conversationId: string, readerId: string, messageIds: string[]): Promise<string[]>;
   markRoomMessagesRead(room: RoomId, readerId: string, messageIds: string[]): Promise<string[]>;
   markRoomMessageDelivered(messageId: string): Promise<void>;
@@ -83,6 +85,10 @@ function createSqliteDb(dbPath: string): Db {
     CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks (blocked_user_id);
     CREATE TABLE IF NOT EXISTS muted_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
     CREATE TABLE IF NOT EXISTS archived_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
+    CREATE TABLE IF NOT EXISTS cleared_direct_conversations (user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, cleared_at TEXT NOT NULL, PRIMARY KEY(user_id,conversation_id));
+    CREATE TABLE IF NOT EXISTS deleted_direct_conversations (user_id TEXT NOT NULL, other_user_id TEXT NOT NULL, deleted_at TEXT NOT NULL, PRIMARY KEY(user_id,other_user_id));
+    CREATE TABLE IF NOT EXISTS cleared_direct_conversations (user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, cleared_at TEXT NOT NULL, PRIMARY KEY(user_id,conversation_id));
+    CREATE TABLE IF NOT EXISTS deleted_direct_conversations (user_id TEXT NOT NULL, other_user_id TEXT NOT NULL, deleted_at TEXT NOT NULL, PRIMARY KEY(user_id,other_user_id));
 
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
@@ -133,7 +139,7 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
     },
     async listUsers(excludeUserId) {
-      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id=? AND b.blocked_user_id=u.id) ORDER BY u.username").all(excludeUserId,excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
+      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id=? AND b.blocked_user_id=u.id) AND NOT EXISTS (SELECT 1 FROM deleted_direct_conversations h WHERE h.user_id=? AND h.other_user_id=u.id AND NOT EXISTS (SELECT 1 FROM direct_messages dm WHERE ((dm.sender_id=? AND dm.recipient_id=u.id) OR (dm.sender_id=u.id AND dm.recipient_id=?)) AND dm.timestamp>h.deleted_at)) ORDER BY u.username").all(excludeUserId,excludeUserId,excludeUserId,excludeUserId,excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
     },
     async listBlockedUsers(userId) {
       return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM user_blocks b JOIN users u ON u.id=b.blocked_user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE b.blocker_id=? ORDER BY u.username").all(userId) as Array<{id:string;username:string;avatarDataUrl:string}>;
@@ -152,6 +158,8 @@ function createSqliteDb(dbPath: string): Db {
     async setConversationMuted(userId,scope,scopeId,muted) { if(muted) db.prepare("INSERT OR IGNORE INTO muted_conversations (user_id,scope,scope_id,created_at) VALUES (?,?,?,?)").run(userId,scope,scopeId,new Date().toISOString()); else db.prepare("DELETE FROM muted_conversations WHERE user_id=? AND scope=? AND scope_id=?").run(userId,scope,scopeId); },
     async listArchivedConversations(userId) { return (db.prepare("SELECT scope || ':' || scope_id AS key FROM archived_conversations WHERE user_id=?").all(userId) as Array<{key:string}>).map(row=>row.key); },
     async setConversationArchived(userId,scope,scopeId,archived) { if(archived) db.prepare("INSERT OR IGNORE INTO archived_conversations (user_id,scope,scope_id,created_at) VALUES (?,?,?,?)").run(userId,scope,scopeId,new Date().toISOString()); else db.prepare("DELETE FROM archived_conversations WHERE user_id=? AND scope=? AND scope_id=?").run(userId,scope,scopeId); },
+    async clearDirectConversation(userId,conversationId,clearedAt) { db.prepare("INSERT INTO cleared_direct_conversations (user_id,conversation_id,cleared_at) VALUES (?,?,?) ON CONFLICT(user_id,conversation_id) DO UPDATE SET cleared_at=excluded.cleared_at").run(userId,conversationId,clearedAt); },
+    async deleteDirectConversation(userId,otherUserId,deletedAt) { db.prepare("INSERT INTO deleted_direct_conversations (user_id,other_user_id,deleted_at) VALUES (?,?,?) ON CONFLICT(user_id,other_user_id) DO UPDATE SET deleted_at=excluded.deleted_at").run(userId,otherUserId,deletedAt); },
     async getUserProfile(userId) {
       return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
     },
@@ -202,8 +210,10 @@ function createSqliteDb(dbPath: string): Db {
     async insertDirectMessage(message) {
       db.prepare("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read, reply_to_id, reply_to_content, reply_to_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ? 1 : 0, message.read ? 1 : 0, message.replyToId ?? null, message.replyToContent ?? null, message.replyToUsername ?? null);
     },
-    async getRecentDirectMessages(conversationId, limit = 100) {
-      return (db.prepare("SELECT id, conversation_id AS conversationId, sender_id AS senderId, sender_username AS senderUsername, recipient_id AS recipientId, content, timestamp, reply_to_id AS replyToId, reply_to_content AS replyToContent, reply_to_username AS replyToUsername, delivered, read, edited, deleted, pinned FROM direct_messages WHERE conversation_id = ? ORDER BY timestamp DESC LIMIT ?").all(conversationId, limit) as DirectMessage[]).reverse();
+    async getRecentDirectMessages(conversationId, limit = 100, userId) {
+      const sql = "SELECT id, conversation_id AS conversationId, sender_id AS senderId, sender_username AS senderUsername, recipient_id AS recipientId, content, timestamp, reply_to_id AS replyToId, reply_to_content AS replyToContent, reply_to_username AS replyToUsername, delivered, read, edited, deleted, pinned FROM direct_messages WHERE conversation_id = ? " + (userId ? "AND timestamp > COALESCE((SELECT cleared_at FROM cleared_direct_conversations WHERE user_id=? AND conversation_id=?), '') " : "") + "ORDER BY timestamp DESC LIMIT ?";
+      const params = userId ? [conversationId,userId,conversationId,limit] : [conversationId,limit];
+      return (db.prepare(sql).all(...params) as DirectMessage[]).reverse();
     },
     async markDirectMessagesRead(conversationId, readerId, messageIds) { const ids:string[]=[]; const update=db.prepare("UPDATE direct_messages SET read=1 WHERE id=? AND conversation_id=? AND recipient_id=?"); for(const id of messageIds){const result=update.run(id,conversationId,readerId);if(result.changes)ids.push(id);} return ids; },
     async markRoomMessagesRead(room, readerId, messageIds) { const ids:string[]=[]; const update=db.prepare("UPDATE messages SET read=1 WHERE id=? AND room=? AND user_id<>?"); for(const id of messageIds){const result=update.run(id,room,readerId);if(result.changes)ids.push(id);} return ids; },
@@ -402,7 +412,7 @@ function createPostgresDb(connectionString: string): Db {
     },
     async listUsers(excludeUserId) {
       await ready;
-      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id=$1 AND b.blocked_user_id=u.id) ORDER BY u.username`, [excludeUserId]);
+      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id=$1 AND b.blocked_user_id=u.id) AND NOT EXISTS (SELECT 1 FROM deleted_direct_conversations h WHERE h.user_id=$1 AND h.other_user_id=u.id AND NOT EXISTS (SELECT 1 FROM direct_messages dm WHERE ((dm.sender_id=$1 AND dm.recipient_id=u.id) OR (dm.sender_id=u.id AND dm.recipient_id=$1)) AND dm.timestamp>h.deleted_at)) ORDER BY u.username`, [excludeUserId]);
       return result.rows;
     },
     async listBlockedUsers(userId) {
@@ -429,6 +439,8 @@ function createPostgresDb(connectionString: string): Db {
     async setConversationMuted(userId,scope,scopeId,muted) { await ready; if(muted) await pool.query("INSERT INTO muted_conversations (user_id,scope,scope_id,created_at) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",[userId,scope,scopeId,new Date().toISOString()]); else await pool.query("DELETE FROM muted_conversations WHERE user_id=$1 AND scope=$2 AND scope_id=$3",[userId,scope,scopeId]); },
     async listArchivedConversations(userId) { await ready; const result=await pool.query<{key:string}>("SELECT scope || ':' || scope_id AS key FROM archived_conversations WHERE user_id=$1",[userId]); return result.rows.map(row=>row.key); },
     async setConversationArchived(userId,scope,scopeId,archived) { await ready; if(archived) await pool.query("INSERT INTO archived_conversations (user_id,scope,scope_id,created_at) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",[userId,scope,scopeId,new Date().toISOString()]); else await pool.query("DELETE FROM archived_conversations WHERE user_id=$1 AND scope=$2 AND scope_id=$3",[userId,scope,scopeId]); },
+    async clearDirectConversation(userId,conversationId,clearedAt) { await ready; await pool.query("INSERT INTO cleared_direct_conversations (user_id,conversation_id,cleared_at) VALUES ($1,$2,$3) ON CONFLICT(user_id,conversation_id) DO UPDATE SET cleared_at=EXCLUDED.cleared_at",[userId,conversationId,clearedAt]); },
+    async deleteDirectConversation(userId,otherUserId,deletedAt) { await ready; await pool.query("INSERT INTO deleted_direct_conversations (user_id,other_user_id,deleted_at) VALUES ($1,$2,$3) ON CONFLICT(user_id,other_user_id) DO UPDATE SET deleted_at=EXCLUDED.deleted_at",[userId,otherUserId,deletedAt]); },
     async getUserProfile(userId) {
       await ready;
       const result=await pool.query<UserProfile>(`SELECT u.id AS "userId",u.username,COALESCE(p.display_name,u.username) AS "displayName",COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1`,[userId]);
@@ -460,9 +472,11 @@ function createPostgresDb(connectionString: string): Db {
       await ready;
       await pool.query("INSERT INTO direct_messages (id, conversation_id, sender_id, sender_username, recipient_id, content, timestamp, delivered, read, reply_to_id, reply_to_content, reply_to_username) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", [message.id, message.conversationId, message.senderId, message.senderUsername, message.recipientId, message.content, message.timestamp, message.delivered ?? false, message.read ?? false, message.replyToId ?? null, message.replyToContent ?? null, message.replyToUsername ?? null]);
     },
-    async getRecentDirectMessages(conversationId, limit = 100) {
+    async getRecentDirectMessages(conversationId, limit = 100, userId) {
       await ready;
-      const result = await pool.query<DirectMessage>('SELECT id, conversation_id AS "conversationId", sender_id AS "senderId", sender_username AS "senderUsername", recipient_id AS "recipientId", content, timestamp, reply_to_id AS "replyToId", reply_to_content AS "replyToContent", reply_to_username AS "replyToUsername", delivered, read, edited FROM direct_messages WHERE conversation_id = $1 ORDER BY timestamp DESC LIMIT $2', [conversationId, limit]);
+      const sql = 'SELECT id, conversation_id AS "conversationId", sender_id AS "senderId", sender_username AS "senderUsername", recipient_id AS "recipientId", content, timestamp, reply_to_id AS "replyToId", reply_to_content AS "replyToContent", reply_to_username AS "replyToUsername", delivered, read, edited FROM direct_messages WHERE conversation_id = $1 ' + (userId ? "AND timestamp > COALESCE((SELECT cleared_at FROM cleared_direct_conversations WHERE user_id=$2 AND conversation_id=$1), '') " : "") + "ORDER BY timestamp DESC LIMIT $" + (userId ? "3" : "2");
+      const params = userId ? [conversationId,userId,limit] : [conversationId,limit];
+      const result = await pool.query<DirectMessage>(sql, params);
       return result.rows.reverse();
     },
     async markDirectMessagesRead(conversationId, readerId, messageIds) { await ready; if(!messageIds.length)return []; const result=await pool.query<{id:string}>("UPDATE direct_messages SET read=TRUE WHERE conversation_id=$1 AND recipient_id=$2 AND id=ANY($3::text[]) RETURNING id",[conversationId,readerId,messageIds]); return result.rows.map(row=>row.id); },
