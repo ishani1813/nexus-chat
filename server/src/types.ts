@@ -76,6 +76,8 @@ export type ClientMessage =
   | { type: "switch_room"; room: RoomId }
   | { type: "room_read"; room: RoomId; messageIds: string[] }
   | { type: "dm_users" }
+  | { type: "dm_block_list" }
+  | { type: "dm_block"; targetUserId: string; blocked: boolean }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string; replyToId?: string | null }
   | { type: "dm_read"; conversationId: string; messageIds: string[] }
@@ -132,6 +134,8 @@ export type ServerMessage =
   | { type: "user_left"; userId: string; username: string; users: UserSummary[] }
   | { type: "pong"; serverTime: number; metrics: Metrics }
   | { type: "dm_users"; users: Array<{ id: string; username: string; avatarDataUrl: string }> }
+  | { type: "dm_block_list"; users: Array<{ id: string; username: string; avatarDataUrl: string }> }
+  | { type: "dm_block_updated"; blockerId: string; targetUserId: string; blocked: boolean }
   | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl: string }; messages: import("./db").DirectMessage[] }
   | { type: "dm_message"; message: import("./db").DirectMessage }
   | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: import("./db").ReactionRecord[] }

@@ -23,6 +23,9 @@ export interface Db {
   createUser(user: { id: string; username: string; passwordHash: string }): Promise<void>;
   findUserByUsername(username: string): Promise<UserRow | undefined>;
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string; avatarDataUrl: string }>>;
+  listBlockedUsers(userId: string): Promise<Array<{ id: string; username: string; avatarDataUrl: string }>>;
+  areUsersBlocked(userA: string, userB: string): Promise<boolean>;
+  setUserBlocked(blockerId: string, blockedUserId: string, blocked: boolean): Promise<void>;
   getUserProfile(userId: string): Promise<UserProfile | undefined>;
   updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string; avatarDataUrl: string }): Promise<UserProfile | undefined>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
@@ -71,6 +74,8 @@ function createSqliteDb(dbPath: string): Db {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', avatar_data_url TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS user_blocks (blocker_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (blocker_id, blocked_user_id));
+    CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks (blocked_user_id);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
@@ -120,7 +125,17 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
     },
     async listUsers(excludeUserId) {
-      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? ORDER BY u.username").all(excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
+      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_user_id=u.id) OR (b.blocker_id=u.id AND b.blocked_user_id=?)) ORDER BY u.username").all(excludeUserId,excludeUserId,excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
+    },
+    async listBlockedUsers(userId) {
+      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM user_blocks b JOIN users u ON u.id=b.blocked_user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE b.blocker_id=? ORDER BY u.username").all(userId) as Array<{id:string;username:string;avatarDataUrl:string}>;
+    },
+    async areUsersBlocked(userA,userB) {
+      return !!db.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_user_id=?) OR (blocker_id=? AND blocked_user_id=?) LIMIT 1").get(userA,userB,userB,userA);
+    },
+    async setUserBlocked(blockerId,blockedUserId,blocked) {
+      if(blocked) db.prepare("INSERT OR IGNORE INTO user_blocks (blocker_id,blocked_user_id,created_at) VALUES (?,?,?)").run(blockerId,blockedUserId,new Date().toISOString());
+      else db.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_user_id=?").run(blockerId,blockedUserId);
     },
     async getUserProfile(userId) {
       return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
@@ -283,6 +298,8 @@ function createPostgresDb(connectionString: string): Db {
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', avatar_data_url TEXT NOT NULL DEFAULT '');
     ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS avatar_data_url TEXT NOT NULL DEFAULT '';
+    CREATE TABLE IF NOT EXISTS user_blocks (blocker_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (blocker_id, blocked_user_id));
+    CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks (blocked_user_id);
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE, edited BOOLEAN NOT NULL DEFAULT FALSE);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE TABLE IF NOT EXISTS direct_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_username TEXT NOT NULL, recipient_id TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, delivered BOOLEAN NOT NULL DEFAULT FALSE, read BOOLEAN NOT NULL DEFAULT FALSE, edited BOOLEAN NOT NULL DEFAULT FALSE);
@@ -368,8 +385,23 @@ function createPostgresDb(connectionString: string): Db {
     },
     async listUsers(excludeUserId) {
       await ready;
-      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 ORDER BY u.username`, [excludeUserId]);
+      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_user_id=u.id) OR (b.blocker_id=u.id AND b.blocked_user_id=$1)) ORDER BY u.username`, [excludeUserId]);
       return result.rows;
+    },
+    async listBlockedUsers(userId) {
+      await ready;
+      const result=await pool.query<{id:string;username:string;avatarDataUrl:string}>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS "avatarDataUrl" FROM user_blocks b JOIN users u ON u.id=b.blocked_user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE b.blocker_id=$1 ORDER BY u.username`,[userId]);
+      return result.rows;
+    },
+    async areUsersBlocked(userA,userB) {
+      await ready;
+      const result=await pool.query("SELECT 1 FROM user_blocks WHERE (blocker_id=$1 AND blocked_user_id=$2) OR (blocker_id=$2 AND blocked_user_id=$1) LIMIT 1",[userA,userB]);
+      return (result.rowCount??0)>0;
+    },
+    async setUserBlocked(blockerId,blockedUserId,blocked) {
+      await ready;
+      if(blocked) await pool.query("INSERT INTO user_blocks (blocker_id,blocked_user_id,created_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[blockerId,blockedUserId,new Date().toISOString()]);
+      else await pool.query("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_user_id=$2",[blockerId,blockedUserId]);
     },
     async getUserProfile(userId) {
       await ready;

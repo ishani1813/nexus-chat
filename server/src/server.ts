@@ -525,12 +525,36 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "dm_block_list": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        send(ws, { type: "dm_block_list", users: await db.listBlockedUsers(session.userId) });
+        break;
+      }
+
+      case "dm_block": {
+        if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
+        const targetUserId=msg.targetUserId;
+        if(typeof targetUserId!=="string"||targetUserId===session.userId||targetUserId.length>128||typeof msg.blocked!=="boolean"||!await db.getUserProfile(targetUserId)){
+          send(ws,{type:"error",message:"Invalid user or block action."});return;
+        }
+        try {
+          await db.setUserBlocked(session.userId,targetUserId,msg.blocked);
+          for(const activeSession of sessions.values()) if(activeSession.userId===session.userId||activeSession.userId===targetUserId){
+            send(activeSession.ws,{type:"dm_block_updated",blockerId:session.userId,targetUserId,blocked:msg.blocked});
+            send(activeSession.ws,{type:"dm_users",users:await db.listUsers(activeSession.userId)});
+            send(activeSession.ws,{type:"dm_block_list",users:await db.listBlockedUsers(activeSession.userId)});
+          }
+        } catch(err) { console.error("[dm_block] failed:",err);send(ws,{type:"error",message:"Could not update blocked users. Please try again."}); }
+        break;
+      }
+
       case "dm_open": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const targetUserId = msg.targetUserId;
         if (typeof targetUserId !== "string" || targetUserId === session.userId || targetUserId.length > 128) {
           send(ws, { type: "error", message: "Invalid conversation user" }); return;
         }
+        if(await db.areUsersBlocked(session.userId,targetUserId)){send(ws,{type:"error",message:"This direct conversation is unavailable because one of you has blocked the other."});return;}
         const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
         const conversationId = getConversationId(session.userId, target.id);
@@ -550,6 +574,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
           send(ws, { type: "error", message: "Invalid private message" }); return;
         }
         if (isRateLimited(socketId)) { send(ws, { type: "error", message: "You're sending messages too fast. Slow down a bit." }); return; }
+        if(await db.areUsersBlocked(session.userId,targetUserId)){send(ws,{type:"error",message:"Message not sent. One of you has blocked the other."});return;}
         const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
         const conversationId = getConversationId(session.userId, target.id);
