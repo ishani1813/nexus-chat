@@ -238,6 +238,8 @@ export function useWebSocket({ onMessage, onMetrics }: UseWebSocketArgs) {
   const setDmBlocked = useCallback((targetUserId:string,blocked:boolean) => rawSend({type:"dm_block",targetUserId,blocked}),[rawSend]);
   const requestMutedConversations = useCallback(() => rawSend({type:"mute_list"}),[rawSend]);
   const setConversationMuted = useCallback((scope:"dm"|"group",scopeId:string,muted:boolean) => rawSend({type:"mute_set",scope,scopeId,muted}),[rawSend]);
+  const requestArchivedConversations = useCallback(() => rawSend({type:"archive_list"}),[rawSend]);
+  const setConversationArchived = useCallback((scope:"dm"|"group",scopeId:string,archived:boolean) => rawSend({type:"archive_set",scope,scopeId,archived}),[rawSend]);
   const openDm = useCallback((targetUserId: string) => rawSend({ type: "dm_open", targetUserId }), [rawSend]);
   const sendDirectMessage = useCallback((targetUserId: string, content: string, replyToId?: string | null) => rawSend({ type: "dm_send", targetUserId, content, replyToId }), [rawSend]);
   const sendDmReaction = useCallback((messageId: string, emoji: string) => rawSend({ type: "dm_reaction", messageId, emoji }), [rawSend]);
