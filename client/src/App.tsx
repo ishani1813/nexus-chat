@@ -162,10 +162,17 @@ export default function App() {
       case "archived_conversations": setArchivedConversations(msg.keys); break;
       case "archive_updated": setArchivedConversations(prev=>msg.archived?[...new Set([...prev,msg.key])]:prev.filter(key=>key!==msg.key)); break;
       case "dm_conversation_cleared":
-        if(activeDm?.id===msg.otherUserId){setDmMessages([]);setStarredMessages(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===msg.otherUserId)));}
+        if(activeDm?.id===msg.otherUserId)setDmMessages([]);
+        setStarredMessages(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===msg.otherUserId)));
+        setMessageSearchResults(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===msg.otherUserId)));
+        clearUnread("dm:"+msg.otherUserId);
         break;
       case "dm_conversation_deleted":
         setDmUsers(prev=>prev.filter(user=>user.id!==msg.otherUserId));
+        setArchivedConversations(prev=>prev.filter(key=>key!=="dm:"+msg.otherUserId));
+        setMutedConversations(prev=>prev.filter(key=>key!=="dm:"+msg.otherUserId));
+        setStarredMessages(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===msg.otherUserId)));
+        setMessageSearchResults(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===msg.otherUserId)));
         if(activeDm?.id===msg.otherUserId){setActiveDm(null);setDmMessages([]);}
         clearUnread("dm:"+msg.otherUserId);
         break;
@@ -274,7 +281,7 @@ export default function App() {
   useEffect(()=>{if(phase==="chat"&&connState==="connected"){requestUserProfile();requestDmUsers();requestDmBlockList();requestMutedConversations();requestArchivedConversations();requestGroups();requestGroupInvitations();requestGroupMentionNotifications();}},[phase,connState,requestUserProfile,requestDmUsers,requestDmBlockList,requestMutedConversations,requestArchivedConversations,requestGroups,requestGroupInvitations,requestGroupMentionNotifications]);
   useEffect(()=>{if(activeGroup&&connState==="connected")requestGroupMembers(activeGroup.id);},[activeGroup?.id,connState,requestGroupMembers]);
   const handleOpenDm=useCallback((user:{id:string;username:string;avatarDataUrl?:string})=>{clearUnread(`dm:${user.id}`);setActiveDmBlockedBy(false);setDmTypingUsers([]);setGroupTypingUsers([]);setActiveDm(user);setActiveGroup(null);setDmMessages([]);openDm(user.id);},[openDm]);
-  const handleClearDirectConversation=useCallback((userId:string)=>{if(!clearDirectConversation(userId)){setErrorBanner("Not connected. Please try again.");return;}setDmMessages([]);setStarredMessages(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===userId)));},[clearDirectConversation]);
+  const handleClearDirectConversation=useCallback((userId:string)=>{if(!clearDirectConversation(userId)){setErrorBanner("Not connected. Please try again.");return;}setDmMessages([]);setStarredMessages(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===userId)));setMessageSearchResults(prev=>prev.filter(item=>!(item.scope==="dm"&&item.otherUserId===userId)));clearUnread("dm:"+userId);},[clearDirectConversation]);
   const handleDeleteDirectConversation=useCallback((userId:string)=>{if(!deleteDirectConversation(userId)){setErrorBanner("Not connected. Please try again.");return;}setDmUsers(prev=>prev.filter(user=>user.id!==userId));clearUnread("dm:"+userId);if(activeDm?.id===userId){setActiveDm(null);setDmMessages([]);}},[deleteDirectConversation,activeDm]);
   const handleToggleDmBlock=useCallback((userId:string,isBlocked:boolean)=>{const blocked=!isBlocked;if(!window.confirm(blocked?"Block this user? They will no longer be able to start or send you direct messages.":"Unblock this user? Direct messaging will be available again."))return;if(!setDmBlocked(userId,blocked))setErrorBanner("Not connected. Please try again.");},[setDmBlocked]);
   const handleUnblockUser=useCallback((userId:string)=>handleToggleDmBlock(userId,true),[handleToggleDmBlock]);
