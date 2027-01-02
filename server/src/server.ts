@@ -599,6 +599,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         }
         const targetProfile = await db.getUserProfile(targetUserId);
         if (!targetProfile) { send(ws, { type: "error", message: "User not found" }); return; }
+        if (await db.isUserBlockedBy(targetUserId,session.userId)) { send(ws,{type:"error",message:"Unblock this user before opening the conversation."}); return; }
         const target = {id:targetProfile.userId,username:targetProfile.username,avatarDataUrl:targetProfile.avatarDataUrl};
         const blockedByUser = await db.isUserBlockedBy(session.userId,targetUserId);
         const conversationId = getConversationId(session.userId, target.id);
@@ -627,7 +628,7 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         const targetSessions = [...sessions.values()].filter(item=>item.userId===target.id && item.ws.readyState===WebSocket.OPEN);
         // A connected recipient means delivered, not read. Read is acknowledged
         // separately by the recipient client only while the conversation is visible.
-        const replyTarget = typeof replyToId === "string" ? (await db.getRecentDirectMessages(conversationId, MAX_HISTORY)).find(item => item.id === replyToId) : undefined;
+        const replyTarget = typeof replyToId === "string" ? (await db.getRecentDirectMessages(conversationId, MAX_HISTORY, session.userId)).find(item => item.id === replyToId) : undefined;
         if (replyToId != null && !replyTarget) { send(ws, { type: "error", message: "Reply target not found in this conversation." }); return; }
         const message: DirectMessage = {
           id: uuidv4(), conversationId,
