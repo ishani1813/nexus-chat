@@ -531,6 +531,17 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         break;
       }
 
+      case "mute_list": {
+        if (!session) { send(ws,{type:"error",message:"Join a room first"}); return; }
+        send(ws,{type:"muted_conversations",keys:await db.listMutedConversations(session.userId)}); break;
+      }
+      case "mute_set": {
+        if (!session || (msg.scope!=="dm"&&msg.scope!=="group") || typeof msg.scopeId!=="string" || !msg.scopeId || msg.scopeId.length>128 || typeof msg.muted!=="boolean") { send(ws,{type:"error",message:"Invalid mute setting."}); return; }
+        if(msg.scope==="group" && !await db.isGroupMember(msg.scopeId,session.userId)){send(ws,{type:"error",message:"Group access denied."});return;}
+        if(msg.scope==="dm" && (msg.scopeId===session.userId || !await db.getUserProfile(msg.scopeId))){send(ws,{type:"error",message:"Invalid direct conversation."});return;}
+        await db.setConversationMuted(session.userId,msg.scope,msg.scopeId,msg.muted);
+        send(ws,{type:"mute_updated",key:msg.scope+":"+msg.scopeId,muted:msg.muted}); break;
+      }
       case "dm_block": {
         if (!session) { send(ws, { type: "error", message: "Join a room first" }); return; }
         const targetUserId=msg.targetUserId;

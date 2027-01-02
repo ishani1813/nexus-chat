@@ -95,6 +95,8 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string; avatarDataUrl?: string }> }
   | { type: "dm_block_list"; users: Array<{ id: string; username: string; avatarDataUrl?: string }> }
   | { type: "dm_block_updated"; blockerId: string; targetUserId: string; blocked: boolean }
+  | { type: "muted_conversations"; keys: string[] }
+  | { type: "mute_updated"; key: string; muted: boolean }
   | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl?: string }; messages: DirectMessage[]; blockedByUser?: boolean }
   | { type: "dm_message"; message: DirectMessage }
   | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: MessageReaction[] }
@@ -133,6 +135,8 @@ export type ClientMessage =
   | { type: "dm_users" }
   | { type: "dm_block_list" }
   | { type: "dm_block"; targetUserId: string; blocked: boolean }
+  | { type: "mute_list" }
+  | { type: "mute_set"; scope: "dm"|"group"; scopeId: string; muted: boolean }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string; replyToId?: string | null }
   | { type: "dm_reaction"; messageId: string; emoji: string }

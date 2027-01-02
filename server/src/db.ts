@@ -27,6 +27,8 @@ export interface Db {
   areUsersBlocked(userA: string, userB: string): Promise<boolean>;
   isUserBlockedBy(userId: string, blockerId: string): Promise<boolean>;
   setUserBlocked(blockerId: string, blockedUserId: string, blocked: boolean): Promise<void>;
+  listMutedConversations(userId: string): Promise<string[]>;
+  setConversationMuted(userId: string, scope: 'dm'|'group', scopeId: string, muted: boolean): Promise<void>;
   getUserProfile(userId: string): Promise<UserProfile | undefined>;
   updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string; avatarDataUrl: string }): Promise<UserProfile | undefined>;
   insertDirectMessage(message: DirectMessage): Promise<void>;
@@ -77,6 +79,8 @@ function createSqliteDb(dbPath: string): Db {
     CREATE TABLE IF NOT EXISTS user_profiles (user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', avatar_data_url TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS user_blocks (blocker_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (blocker_id, blocked_user_id));
     CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks (blocked_user_id);
+    CREATE TABLE IF NOT EXISTS muted_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
+    CREATE TABLE IF NOT EXISTS muted_conversations (user_id TEXT NOT NULL, scope TEXT NOT NULL, scope_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,scope,scope_id));
     CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, client_msg_id TEXT, user_id TEXT NOT NULL, username TEXT NOT NULL, room TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL, reply_to_id TEXT, delivered INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_messages_room_timestamp ON messages (room, timestamp);
     CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages (reply_to_id);
@@ -141,6 +145,8 @@ function createSqliteDb(dbPath: string): Db {
       if(blocked) db.prepare("INSERT OR IGNORE INTO user_blocks (blocker_id,blocked_user_id,created_at) VALUES (?,?,?)").run(blockerId,blockedUserId,new Date().toISOString());
       else db.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_user_id=?").run(blockerId,blockedUserId);
     },
+    async listMutedConversations(userId) { return (db.prepare("SELECT scope || ':' || scope_id AS key FROM muted_conversations WHERE user_id=?").all(userId) as Array<{key:string}>).map(row=>row.key); },
+    async setConversationMuted(userId,scope,scopeId,muted) { if(muted) db.prepare("INSERT OR IGNORE INTO muted_conversations (user_id,scope,scope_id,created_at) VALUES (?,?,?,?)").run(userId,scope,scopeId,new Date().toISOString()); else db.prepare("DELETE FROM muted_conversations WHERE user_id=? AND scope=? AND scope_id=?").run(userId,scope,scopeId); },
     async getUserProfile(userId) {
       return db.prepare("SELECT u.id AS userId,u.username,COALESCE(p.display_name,u.username) AS displayName,COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?").get(userId) as UserProfile | undefined;
     },
@@ -412,6 +418,8 @@ function createPostgresDb(connectionString: string): Db {
       if(blocked) await pool.query("INSERT INTO user_blocks (blocker_id,blocked_user_id,created_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[blockerId,blockedUserId,new Date().toISOString()]);
       else await pool.query("DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_user_id=$2",[blockerId,blockedUserId]);
     },
+    async listMutedConversations(userId) { await ready; const result=await pool.query<{key:string}>("SELECT scope || ':' || scope_id AS key FROM muted_conversations WHERE user_id=$1",[userId]); return result.rows.map(row=>row.key); },
+    async setConversationMuted(userId,scope,scopeId,muted) { await ready; if(muted) await pool.query("INSERT INTO muted_conversations (user_id,scope,scope_id,created_at) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",[userId,scope,scopeId,new Date().toISOString()]); else await pool.query("DELETE FROM muted_conversations WHERE user_id=$1 AND scope=$2 AND scope_id=$3",[userId,scope,scopeId]); },
     async getUserProfile(userId) {
       await ready;
       const result=await pool.query<UserProfile>(`SELECT u.id AS "userId",u.username,COALESCE(p.display_name,u.username) AS "displayName",COALESCE(p.bio,'') AS bio,COALESCE(p.status,'') AS status,COALESCE(p.avatar_data_url,'') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1`,[userId]);
