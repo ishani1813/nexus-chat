@@ -554,16 +554,17 @@ wss.on("connection", (ws: HeartbeatWebSocket) => {
         if (typeof targetUserId !== "string" || targetUserId === session.userId || targetUserId.length > 128) {
           send(ws, { type: "error", message: "Invalid conversation user" }); return;
         }
-        if(await db.areUsersBlocked(session.userId,targetUserId)){send(ws,{type:"error",message:"This direct conversation is unavailable because one of you has blocked the other."});return;}
         const target = (await db.listUsers(session.userId)).find(user => user.id === targetUserId);
         if (!target) { send(ws, { type: "error", message: "User not found" }); return; }
+        const blockedByUser = await db.isUserBlockedBy(session.userId,targetUserId);
         const conversationId = getConversationId(session.userId, target.id);
         session.activeDmUserId = target.id;
         session.activeGroupId = undefined;
+        if(blockedByUser){send(ws,{type:"dm_history",user:target,messages:[],blockedByUser:true});return;}
         const history = await db.getRecentDirectMessages(conversationId, MAX_HISTORY);
         const readIds = await db.markDirectMessagesRead(conversationId, session.userId, history.map(message=>message.id));
         if(readIds.length) for(const recipientSession of sessions.values()) if(recipientSession.userId===target.id) send(recipientSession.ws,{type:"dm_read",conversationId,messageIds:readIds,readerId:session.userId});
-        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, avatarDataUrl: (await db.getUserProfile(message.senderId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(session.userId,"dm",conversationId)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))) });
+        send(ws, { type: "dm_history", user: target, messages: await Promise.all(history.map(async message=>({ ...message, avatarDataUrl: (await db.getUserProfile(message.senderId))?.avatarDataUrl || "", starred: (await db.listStarredMessageIds(session.userId,"dm",conversationId)).includes(message.id), read: readIds.includes(message.id) || message.read, reactions: await db.getReactions(message.id) }))), blockedByUser:false });
         break;
       }
 

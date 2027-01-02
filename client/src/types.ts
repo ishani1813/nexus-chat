@@ -95,7 +95,7 @@ export type ServerMessage =
   | { type: "dm_users"; users: Array<{ id: string; username: string; avatarDataUrl?: string }> }
   | { type: "dm_block_list"; users: Array<{ id: string; username: string; avatarDataUrl?: string }> }
   | { type: "dm_block_updated"; blockerId: string; targetUserId: string; blocked: boolean }
-  | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl?: string }; messages: DirectMessage[] }
+  | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl?: string }; messages: DirectMessage[]; blockedByUser?: boolean }
   | { type: "dm_message"; message: DirectMessage }
   | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: MessageReaction[] }
   | { type: "group_reaction_update"; groupId: string; messageId: string; reactions: MessageReaction[] }

@@ -25,6 +25,7 @@ export interface Db {
   listUsers(excludeUserId: string): Promise<Array<{ id: string; username: string; avatarDataUrl: string }>>;
   listBlockedUsers(userId: string): Promise<Array<{ id: string; username: string; avatarDataUrl: string }>>;
   areUsersBlocked(userA: string, userB: string): Promise<boolean>;
+  isUserBlockedBy(userId: string, blockerId: string): Promise<boolean>;
   setUserBlocked(blockerId: string, blockedUserId: string, blocked: boolean): Promise<void>;
   getUserProfile(userId: string): Promise<UserProfile | undefined>;
   updateUserProfile(userId: string, profile: { displayName: string; bio: string; status: string; avatarDataUrl: string }): Promise<UserProfile | undefined>;
@@ -125,13 +126,16 @@ function createSqliteDb(dbPath: string): Db {
       return db.prepare("SELECT * FROM users WHERE username = ?").get(username) as UserRow | undefined;
     },
     async listUsers(excludeUserId) {
-      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_user_id=u.id) OR (b.blocker_id=u.id AND b.blocked_user_id=?)) ORDER BY u.username").all(excludeUserId,excludeUserId,excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
+      return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> ? AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id=? AND b.blocked_user_id=u.id) ORDER BY u.username").all(excludeUserId,excludeUserId) as Array<{ id: string; username: string; avatarDataUrl: string }>;
     },
     async listBlockedUsers(userId) {
       return db.prepare("SELECT u.id,u.username,COALESCE(p.avatar_data_url,'') AS avatarDataUrl FROM user_blocks b JOIN users u ON u.id=b.blocked_user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE b.blocker_id=? ORDER BY u.username").all(userId) as Array<{id:string;username:string;avatarDataUrl:string}>;
     },
     async areUsersBlocked(userA,userB) {
       return !!db.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_user_id=?) OR (blocker_id=? AND blocked_user_id=?) LIMIT 1").get(userA,userB,userB,userA);
+    },
+    async isUserBlockedBy(userId,blockerId) {
+      return !!db.prepare("SELECT 1 FROM user_blocks WHERE blocker_id=? AND blocked_user_id=? LIMIT 1").get(blockerId,userId);
     },
     async setUserBlocked(blockerId,blockedUserId,blocked) {
       if(blocked) db.prepare("INSERT OR IGNORE INTO user_blocks (blocker_id,blocked_user_id,created_at) VALUES (?,?,?)").run(blockerId,blockedUserId,new Date().toISOString());
@@ -385,7 +389,7 @@ function createPostgresDb(connectionString: string): Db {
     },
     async listUsers(excludeUserId) {
       await ready;
-      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_user_id=u.id) OR (b.blocker_id=u.id AND b.blocked_user_id=$1)) ORDER BY u.username`, [excludeUserId]);
+      const result = await pool.query<{ id: string; username: string; avatarDataUrl: string }>(`SELECT u.id,u.username,COALESCE(p.avatar_data_url, '') AS "avatarDataUrl" FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id <> $1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id=$1 AND b.blocked_user_id=u.id) ORDER BY u.username`, [excludeUserId]);
       return result.rows;
     },
     async listBlockedUsers(userId) {
@@ -396,6 +400,11 @@ function createPostgresDb(connectionString: string): Db {
     async areUsersBlocked(userA,userB) {
       await ready;
       const result=await pool.query("SELECT 1 FROM user_blocks WHERE (blocker_id=$1 AND blocked_user_id=$2) OR (blocker_id=$2 AND blocked_user_id=$1) LIMIT 1",[userA,userB]);
+      return (result.rowCount??0)>0;
+    },
+    async isUserBlockedBy(userId,blockerId) {
+      await ready;
+      const result=await pool.query("SELECT 1 FROM user_blocks WHERE blocker_id=$1 AND blocked_user_id=$2 LIMIT 1",[blockerId,userId]);
       return (result.rowCount??0)>0;
     },
     async setUserBlocked(blockerId,blockedUserId,blocked) {
