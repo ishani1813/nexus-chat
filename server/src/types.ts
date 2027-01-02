@@ -84,6 +84,8 @@ export type ClientMessage =
   | { type: "archive_set"; scope: "dm"|"group"; scopeId: string; archived: boolean }
   | { type: "dm_clear"; targetUserId: string }
   | { type: "dm_delete"; targetUserId: string }
+  | { type: "dm_clear"; targetUserId: string }
+  | { type: "dm_delete"; targetUserId: string }
   | { type: "dm_open"; targetUserId: string }
   | { type: "dm_send"; targetUserId: string; content: string; replyToId?: string | null }
   | { type: "dm_read"; conversationId: string; messageIds: string[] }
@@ -146,6 +148,8 @@ export type ServerMessage =
   | { type: "mute_updated"; key: string; muted: boolean }
   | { type: "archived_conversations"; keys: string[] }
   | { type: "archive_updated"; key: string; archived: boolean }
+  | { type: "dm_conversation_cleared"; otherUserId: string }
+  | { type: "dm_conversation_deleted"; otherUserId: string }
   | { type: "dm_history"; user: { id: string; username: string; avatarDataUrl: string }; messages: import("./db").DirectMessage[]; blockedByUser?: boolean }
   | { type: "dm_message"; message: import("./db").DirectMessage }
   | { type: "dm_reaction_update"; conversationId: string; messageId: string; reactions: import("./db").ReactionRecord[] }
